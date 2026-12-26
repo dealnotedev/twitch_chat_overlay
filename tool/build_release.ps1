@@ -52,8 +52,11 @@ if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -ne $rele
     throw 'The built executable does not match pubspec.yaml.'
 }
 
+# An incremental Windows build can leave files from the former tray plugin.
+$excludedRoots = @('updater', '.overlay-update', 'overlay-update.json', 'kernel_blob.bin',
+    'cnativeapi.dll', 'tray_manager_plugin.dll', 'app_icon.ico')
 $managedRoots = @(Get-ChildItem -LiteralPath $flutterOutput | Where-Object {
-    $_.Name -notin @('updater', '.overlay-update', 'overlay-update.json', 'kernel_blob.bin') -and $_.Extension -ne '.pdb'
+    $_.Name -notin $excludedRoots -and $_.Extension -ne '.pdb'
 } | ForEach-Object Name)
 foreach ($name in $managedRoots) {
     $source = Join-Path $flutterOutput $name

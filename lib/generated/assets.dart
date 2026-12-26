@@ -6,9 +6,6 @@ class Assets {
   Assets._();
 
   static const String lICENSE = 'assets/fonts/inter/LICENSE.txt';
-  static const AssetGenImage appIcon = AssetGenImage(
-    'windows/runner/resources/app_icon.ico',
-  );
 }
 
 class AssetGenImage {

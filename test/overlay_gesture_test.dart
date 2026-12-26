@@ -13,7 +13,7 @@ import 'package:twitch_chat_overlay/platform/overlay_host.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
 
-import 'support/fake_tray_factory.dart';
+import 'support/fake_tray.dart';
 
 Map<String, Object> _display({bool dual = false, bool left = false}) => {
   'left': dual && left ? -1920 : 0,
@@ -43,6 +43,10 @@ Map<String, Object> _display({bool dual = false, bool left = false}) => {
 };
 
 void main() {
+  setUp(() {
+    FakeTray();
+  });
+
   testWidgets('connecting a monitor keeps the locked chat on the primary', (
     tester,
   ) async {
@@ -72,7 +76,6 @@ void main() {
           overlayHost: MethodChannelOverlayHost(),
           twitchAuth: _Auth(),
           twitchChat: _Chat(),
-          trayFactory: FakeTrayFactory(),
         ),
       ),
     );
@@ -152,7 +155,6 @@ void main() {
               overlayHost: MethodChannelOverlayHost(),
               twitchAuth: _Auth(),
               twitchChat: _Chat(),
-              trayFactory: FakeTrayFactory(),
             ),
           ),
         );

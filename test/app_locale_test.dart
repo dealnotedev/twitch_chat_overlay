@@ -18,7 +18,7 @@ import 'package:twitch_chat_overlay/platform/overlay_host.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
 
-import 'support/fake_tray_factory.dart';
+import 'support/fake_tray.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,16 +60,17 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       const channel = MethodChannel('overlay/window');
-      final trayFactory = FakeTrayFactory();
+      final tray = FakeTray();
+      final store = _LayoutStore();
+      var closed = false;
       final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(
-        channel,
-        (call) async => call.method == 'getState'
-            ? {'interactive': true, 'topmost': true}
-            : call.method == 'isVisible'
-            ? true
-            : null,
-      );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'getState') {
+          return {'interactive': true, 'topmost': true};
+        }
+        if (call.method == 'close') closed = true;
+        return null;
+      });
       addTearDown(() {
         messenger.setMockMethodCallHandler(channel, null);
       });
@@ -81,10 +82,9 @@ void main() {
         RepaintBoundary(
           key: boundary,
           child: TwitchChatOverlayApp(
-            trayFactory: trayFactory,
             localeViewModel: settings,
             initialLayout: const OverlayLayout.defaults(),
-            layoutStore: _LayoutStore(),
+            layoutStore: store,
             overlayHost: host,
             twitchAuth: auth,
             twitchChat: _Chat(),
@@ -93,6 +93,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       final originalSurface = tester.state(find.byType(OverlaySurface));
+      expect(tray.methods, ['setTray']);
+      expect(tray.labels['hide'], 'Приховати оверлей');
       final toggle = find.byKey(const ValueKey('locale-toggle'));
       expect(
         find.descendant(of: toggle, matching: find.text('UK')),
@@ -110,10 +112,11 @@ void main() {
         (await SharedPreferences.getInstance()).getString(LocaleViewModel.key),
         'en',
       );
-      expect(trayFactory.items.first.label, 'Hide overlay');
+      expect(tray.labels['hide'], 'Hide overlay');
+      expect(tray.labels['show'], 'Show overlay');
       expect(tester.state(find.byType(OverlaySurface)), same(originalSurface));
       expect(auth.initializations, 1);
-      expect(trayFactory.creations, 1);
+      expect(tray.methods, ['setTray', 'setTray']);
       expect(tester.takeException(), null);
       await tester.runAsync(() async {
         final image =
@@ -137,8 +140,26 @@ void main() {
       final reopened = await LocaleViewModel.load();
       expect(reopened.locale.current, const Locale('uk'));
       reopened.dispose();
+      expect(tray.labels['hide'], 'Приховати оверлей');
+      expect(tray.methods, ['setTray', 'setTray', 'setTray']);
+
+      // The same menu is still connected, and closing waits for the layout.
+      final previousSaves = store.saves;
+      final saving = store.saving = Completer<void>();
+      expect(await tray.action('exit'), isTrue);
+      await tester.pump();
+      expect(store.saves, previousSaves + 1);
+      expect(closed, isFalse);
+      expect(tray.methods.last, 'setTray');
+      saving.complete();
+      await tester.pump();
+      // Stream subscription cancellation can complete outside the fake clock.
+      await tester.runAsync(() => pumpEventQueue(times: 1));
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
+      expect(tray.methods, ['setTray', 'setTray', 'setTray', 'disposeTray']);
       settings.dispose();
     },
   );
@@ -173,6 +194,12 @@ class _Chat extends Fake implements TwitchChatSession {
 }
 
 class _LayoutStore extends Fake implements OverlayLayoutStore {
+  int saves = 0;
+  Completer<void>? saving;
+
   @override
-  Future<void> save(OverlayLayout layout) async {}
+  Future<void> save(OverlayLayout layout) async {
+    saves++;
+    await saving?.future;
+  }
 }

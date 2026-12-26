@@ -44,7 +44,6 @@ abstract interface class OverlayHost {
   Stream<void> get closeRequests;
 
   Future<void> initialize({bool excludedFromCapture = false});
-  Future<bool> isVisible();
   Future<void> setVisible(bool visible);
   Future<void> setInteractive(bool interactive);
   Future<void> setTopmost(bool topmost);
@@ -96,10 +95,6 @@ final class MethodChannelOverlayHost implements OverlayHost {
       await setExcludedFromCapture(excludedFromCapture);
     }
   }
-
-  @override
-  Future<bool> isVisible() async =>
-      await _channel.invokeMethod<bool>('isVisible') ?? true;
 
   @override
   Future<void> setVisible(bool visible) =>

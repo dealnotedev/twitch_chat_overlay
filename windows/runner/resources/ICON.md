@@ -1,8 +1,8 @@
 # Application and tray icon
 
 Created with the built-in `image_gen` tool. The selected source is `app_icon.png`.
-The same mark is embedded in the executable and bundled as a Flutter asset for
-the `tray_manager` tray icon.
+The window and the notification area both use the same `IDI_APP_ICON` resource
+embedded in the Windows executable.
 `app_icon.ico` contains 32-bit PNG frames at 16, 20, 24, 32, 40, 48, 64, 128 and
 256 pixels. `tool/convert_icon.ps1` performs only resizing and ICO encoding.
 

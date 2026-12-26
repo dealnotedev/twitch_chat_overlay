@@ -29,7 +29,6 @@ class OverlaySurface extends StatefulWidget {
     required this.overlayHost,
     required this.twitchAuth,
     required this.twitchChat,
-    this.trayFactory = const TrayFactory(),
     this.onCycleLocale,
     this.beforeExit,
     super.key,
@@ -40,7 +39,6 @@ class OverlaySurface extends StatefulWidget {
   final OverlayHost overlayHost;
   final TwitchAuth twitchAuth;
   final TwitchChatSession twitchChat;
-  final TrayFactory trayFactory;
   final VoidCallback? onCycleLocale;
   final Future<void> Function()? beforeExit;
 
@@ -50,7 +48,7 @@ class OverlaySurface extends StatefulWidget {
 
 class _OverlaySurfaceState extends State<OverlaySurface> {
   late final OverlayViewModel _viewModel;
-  OverlayTray? _tray;
+  late final OverlayTray _tray;
 
   @override
   void initState() {
@@ -63,21 +61,7 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
       auth: widget.twitchAuth,
       chat: widget.twitchChat,
     );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_tray case final tray?) {
-      unawaited(
-        tray
-            .updateLocalizations(AppLocalizations.of(context))
-            .catchError(_reportTrayError),
-      );
-      return;
-    }
-    final tray = OverlayTray(
-      factory: widget.trayFactory,
+    _tray = OverlayTray(
       host: widget.overlayHost,
       onConfigure: _viewModel.openSettings,
       beforeExit: () async {
@@ -85,10 +69,14 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
         await widget.beforeExit?.call();
       },
     );
-    _tray = tray;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     unawaited(
-      tray
-          .initialize(AppLocalizations.of(context))
+      _tray
+          .updateLocalizations(AppLocalizations.of(context))
           .catchError(_reportTrayError),
     );
   }
@@ -96,7 +84,7 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
   @override
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_handleSettingsKey);
-    unawaited(_tray?.dispose());
+    unawaited(_tray.dispose().catchError(_reportTrayError));
     _viewModel.dispose();
     super.dispose();
   }
@@ -219,7 +207,7 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
       FlutterErrorDetails(
         exception: error,
         stack: stack,
-        library: 'overlay tray localization',
+        library: 'overlay tray',
       ),
     );
   }

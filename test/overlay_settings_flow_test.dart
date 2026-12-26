@@ -13,7 +13,7 @@ import 'package:twitch_chat_overlay/platform/overlay_host.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
 
-import 'support/fake_tray_factory.dart';
+import 'support/fake_tray.dart';
 
 void main() {
   testWidgets(
@@ -24,7 +24,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       const hostChannel = MethodChannel('overlay/window');
       final messenger = tester.binding.defaultBinaryMessenger;
-      final trayFactory = FakeTrayFactory();
+      final tray = FakeTray();
       final captureCalls = <bool>[];
       messenger.setMockMethodCallHandler(hostChannel, (call) async {
         if (call.method == 'setExcludedFromCapture') {
@@ -46,7 +46,6 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: OverlaySurface(
-            trayFactory: trayFactory,
             initialLayout: const OverlayLayout(
               left: .64,
               top: .08,
@@ -162,7 +161,7 @@ void main() {
       expect(panel, findsNothing);
       await host.setInteractive(false);
       await tester.pumpAndSettle();
-      trayFactory.items[1].click();
+      expect(await tray.action('configure'), isTrue);
       await tester.pumpAndSettle();
       expect(host.state.interactive, isTrue);
       expect(panel, findsOneWidget);
@@ -191,6 +190,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     const channel = MethodChannel('overlay/window');
+    FakeTray();
     final messenger = tester.binding.defaultBinaryMessenger;
     var change = Completer<void>();
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -214,7 +214,6 @@ void main() {
           overlayHost: host,
           twitchAuth: _Auth(),
           twitchChat: _Chat(),
-          trayFactory: FakeTrayFactory(),
         ),
       ),
     );

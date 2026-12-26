@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "win32_window.h"
+#include "overlay_tray.h"
 #include "overlay_window_policy.h"
 
 // A window that does nothing but host a Flutter view.
@@ -27,6 +28,7 @@ class FlutterWindow : public Win32Window {
 
  private:
   void RegisterOverlayChannel();
+  void RegisterTrayChannel();
   void NotifyInteractionChanged();
   void NotifyDisplayChanged();
 
@@ -38,6 +40,8 @@ class FlutterWindow : public Win32Window {
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       overlay_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> tray_channel_;
+  OverlayTray tray_;
   OverlayWindowPolicy overlay_policy_;
 };
 

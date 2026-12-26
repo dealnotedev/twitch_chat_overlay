@@ -20,9 +20,13 @@ import 'package:twitch_chat_overlay/platform/overlay_host.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
 
-import 'support/fake_tray_factory.dart';
+import 'support/fake_tray.dart';
 
 void main() {
+  setUp(() {
+    FakeTray();
+  });
+
   testWidgets('sign in exits interactive mode before starting authorization', (
     tester,
   ) async {
@@ -59,7 +63,6 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: OverlaySurface(
-          trayFactory: FakeTrayFactory(),
           initialLayout: const OverlayLayout.defaults(),
           layoutStore: layoutStore,
           overlayHost: host,
@@ -212,7 +215,6 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: OverlaySurface(
-            trayFactory: FakeTrayFactory(),
             initialLayout: layout,
             layoutStore: layoutStore,
             overlayHost: host,

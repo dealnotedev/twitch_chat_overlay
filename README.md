@@ -97,12 +97,12 @@ normal use; Debug builds also retain the development runtime and tooling.
 - Topmost protection through `WM_WINDOWPOSCHANGING`.
 - Non-activating click-through mode.
 - Global `Ctrl+Shift+O` shortcut to show the overlay and toggle controls.
-- System tray and native context menu through the native `tray_manager` 0.7 API:
-  click to show the overlay without changing interaction mode. Right-click for
-  a single Show/Hide action based on current visibility, configuration, or **Вийти**
-  to save the layout and exit. Hiding keeps chat connected; configuring or using
-  the global shortcut shows the overlay again.
-  The package restores the icon after Explorer restarts and removes it on exit.
+- Windows notification area icon and context menu. Click the icon to show
+  the overlay without changing interaction mode. Right-click to show or hide
+  the overlay, configure it, check for updates, or save the layout and exit.
+  Hiding keeps chat connected. Configure and the global shortcut both show the
+  overlay again. The runner restores the icon after Explorer restarts and
+  removes it on exit.
 - Movable and resizable virtual chat window with eight resize handles.
 - A gear button in the interactive chat header opens a separate settings panel
   beside the chat. The tray's Configure action opens the same panel. Appearance,
@@ -392,6 +392,11 @@ Run `./tool/build_release.ps1` to test and build both applications and create
 and pushing, add `-Publish` to publish the release on GitHub. Both the installed
 application and update package require `overlay-update.json`.
 
+Run `./tool/test_native_tray.ps1` on Windows with the Visual Studio C++ desktop
+workload to check the tray menu, keyboard actions, Explorer restart handling
+and cleanup. The test uses the app's icon and Win32 menus without changing
+the desktop notification area.
+
 See [updater/README.md](updater/README.md) for the package contract and development
 instructions.
 
@@ -440,7 +445,8 @@ use `http://localhost` as the redirect URL in the Developer Console.
 - `windows/runner/overlay_window_policy.*` — topmost policy, one-second timer,
   click-through, and global shortcut.
 - `lib/overlay/` — virtual window and persisted layout.
-- `lib/platform/overlay_tray.dart` — package-backed tray, localized menu and exit.
+- `lib/platform/overlay_tray.dart` — localized tray labels, actions and exit.
+- `windows/runner/overlay_tray.*` — Win32 notification icon and popup menu.
 - `lib/twitch/` — OAuth, Helix, EventSub session, and event mapping.
 - `lib/chat/` — domain model, timeline mutations, and Flutter renderer.
 - `lib/l10n/` — English and Ukrainian ARB catalogs.

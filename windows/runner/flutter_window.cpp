@@ -1,7 +1,8 @@
 #include "flutter_window.h"
 
-#include <optional>
 #include <filesystem>
+#include <limits>
+#include <optional>
 #include <shellapi.h>
 
 #include <flutter/method_result_functions.h>
@@ -11,7 +12,33 @@
 
 namespace {
 constexpr UINT kNotifyDisplayChanged = WM_APP + 1;
+
+bool DecodeTrayLabels(const flutter::EncodableValue* args, TrayLabels& labels) {
+  const auto* map = args ? std::get_if<flutter::EncodableMap>(args) : nullptr;
+  if (!map) return false;
+  const auto read = [map](const char* key, std::wstring& out) {
+    const auto it = map->find(flutter::EncodableValue(key));
+    if (it == map->end()) return false;
+    const auto* text = std::get_if<std::string>(&it->second);
+    if (!text || text->empty() || text->find('\0') != std::string::npos ||
+        text->size() > std::numeric_limits<int>::max()) {
+      return false;
+    }
+    const int length = static_cast<int>(text->size());
+    out.resize(length);
+    const int converted = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                              text->data(), length,
+                                              out.data(), length);
+    if (!converted) return false;
+    out.resize(converted);
+    return true;
+  };
+  return read("tooltip", labels.tooltip) && read("hide", labels.hide) &&
+         read("show", labels.show) && read("configure", labels.configure) &&
+         read("update", labels.update) && read("exit", labels.exit);
 }
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -36,6 +63,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   RegisterOverlayChannel();
+  RegisterTrayChannel();
   overlay_policy_.Attach(GetHandle());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -48,6 +76,38 @@ bool FlutterWindow::OnCreate() {
   flutter_controller_->ForceRedraw();
 
   return true;
+}
+
+void FlutterWindow::RegisterTrayChannel() {
+  using Value = flutter::EncodableValue;
+  tray_channel_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "overlay/tray",
+      &flutter::StandardMethodCodec::GetInstance());
+  tray_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<Value>& call,
+             std::unique_ptr<flutter::MethodResult<Value>> result) {
+        if (call.method_name() == "disposeTray") {
+          tray_.Dispose();
+          result->Success();
+        } else if (call.method_name() == "setTray") {
+          TrayLabels labels;
+          if (!DecodeTrayLabels(call.arguments(), labels)) {
+            result->Error("INVALID_ARGS", "Invalid tray labels");
+            return;
+          }
+          const bool ready = tray_.Set(GetHandle(), labels, [this](const char* action) {
+            tray_channel_->InvokeMethod("trayAction",
+                                        std::make_unique<Value>(action));
+          });
+          if (ready) {
+            result->Success();
+          } else {
+            result->Error("TRAY_FAILED", "Could not register the tray icon");
+          }
+        } else {
+          result->NotImplemented();
+        }
+      });
 }
 
 void FlutterWindow::RegisterOverlayChannel() {
@@ -78,12 +138,6 @@ void FlutterWindow::RegisterOverlayChannel() {
           state[flutter::EncodableValue("display")] = flutter::EncodableValue(
               ReadOverlayDisplay(flutter_controller_->view()->GetNativeWindow()));
           result->Success(flutter::EncodableValue(state));
-          return;
-        }
-
-        if (method == "isVisible") {
-          result->Success(flutter::EncodableValue(
-              IsWindowVisible(GetHandle()) != FALSE));
           return;
         }
 
@@ -180,6 +234,8 @@ void FlutterWindow::NotifyDisplayChanged() {
 }
 
 void FlutterWindow::OnDestroy() {
+  tray_.Dispose();
+  tray_channel_.reset();
   overlay_policy_.Detach();
   overlay_channel_.reset();
   if (flutter_controller_) {
@@ -193,6 +249,9 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (tray_.HandleMessage(message, wparam, lparam)) {
+    return 0;
+  }
   if (message == kNotifyDisplayChanged) {
     NotifyDisplayChanged();
     return 0;
