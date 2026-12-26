@@ -10,6 +10,14 @@ import 'package:twitch_chat_overlay/twitch/chat_event_mapper.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_rewards.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await (FontLoader('Inter')
+          ..addFont(rootBundle.load('assets/fonts/inter/Inter-Regular.ttf'))
+          ..addFont(rootBundle.load('assets/fonts/inter/Inter-Bold.ttf')))
+        .load();
+  });
+
   const mapper = TwitchChatEventMapper();
   ChatRewardRedemption reward(String input) =>
       (mapper.map(
@@ -124,10 +132,6 @@ void main() {
   testWidgets('reward redemption is one compact, wrapping paragraph', (
     tester,
   ) async {
-    await (FontLoader('Inter')
-          ..addFont(rootBundle.load('assets/fonts/inter/Inter-Regular.ttf'))
-          ..addFont(rootBundle.load('assets/fonts/inter/Inter-Bold.ttf')))
-        .load();
     for (final locale in ['en', 'uk']) {
       for (final width in [240.0, 120.0]) {
         for (final textScale in [1.0, 2.0]) {
