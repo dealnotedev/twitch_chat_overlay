@@ -26,6 +26,7 @@ import 'package:twitch_chat_overlay/chat/chat_readability.dart';
 import 'package:twitch_chat_overlay/chat/streamer_mention.dart';
 import 'package:twitch_chat_overlay/chat/chat_message_content.dart';
 import 'package:twitch_chat_overlay/chat/chat_event_card.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
 import 'package:twitch_chat_overlay/overlay/background_opacity.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
@@ -68,6 +69,7 @@ class ChatPanel extends StatefulWidget {
     this.chatFontSize = ChatFontSize.defaultSize,
     this.chatFontWeight = ChatFontWeight.defaultWeight,
     this.messageLifetimeMinutes = ChatMessageRetention.defaultMinutes,
+    this.notificationSettings = const ChatNotificationSettings(),
     super.key,
   });
 
@@ -77,6 +79,7 @@ class ChatPanel extends StatefulWidget {
   final Observable<TwitchAuthState> authSource;
   final Observable<ChatState> chatSource;
   final int messageLifetimeMinutes;
+  final ChatNotificationSettings notificationSettings;
   final bool showViewerCount;
   final bool showConnectionIndicator;
   final bool interactive;
@@ -105,6 +108,7 @@ class _ChatPanelState extends State<ChatPanel> {
   ChatPanelConfig get _config => ChatPanelConfig(
     interactive: widget.interactive,
     messageLifetimeMinutes: widget.messageLifetimeMinutes,
+    notificationSettings: widget.notificationSettings,
     send: widget.onSend,
     loadEmotes: widget.onLoadEmotes,
     deleteMessage: widget.onDeleteMessage,
@@ -836,7 +840,9 @@ class _ChatItemView extends StatelessWidget {
         copyText: canCopy
             ? message.fragments.map((fragment) => fragment.text).join()
             : null,
-        onReply: onReply == null ? null : () => onReply!(message),
+        onReply: message.fromNotice || onReply == null
+            ? null
+            : () => onReply!(message),
         onDelete: onDelete == null ? null : () => onDelete!(message),
         deleting: deleting,
         child: _UserMessageView(
@@ -1001,14 +1007,18 @@ class _UserMessageView extends StatelessWidget {
                   ),
                 ),
               for (final badge in message.badges) _badgeSpan(badge, badges),
-              TextSpan(
-                text: '${message.userName}: ',
-                style: TextStyle(
-                  shadows: chatTextShadows,
-                  color: _parseColor(message.color),
-                  fontWeight: ChatFontWeight.resolve(context, FontWeight.w700),
+              if (message.userName.isNotEmpty)
+                TextSpan(
+                  text: '${message.userName}: ',
+                  style: TextStyle(
+                    shadows: chatTextShadows,
+                    color: _parseColor(message.color),
+                    fontWeight: ChatFontWeight.resolve(
+                      context,
+                      FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
             ],
             style: const TextStyle(
               shadows: chatTextShadows,

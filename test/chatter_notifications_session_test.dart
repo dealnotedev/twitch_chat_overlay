@@ -49,6 +49,10 @@ void main() {
                 requestOptions: request,
                 data: <String, Object?>{
                   'data': <Object?>[
+                    if (request.path == '/eventsub/subscriptions' &&
+                        request.data['type'] ==
+                            TwitchHelixClient.followSubscriptionType)
+                      {'id': 'follow'},
                     if (request.path == '/chat/chatters')
                       {
                         'user_id': 'existing',
@@ -196,7 +200,13 @@ void main() {
                     )
                     .toList();
               } else if (request.path == '/eventsub/subscriptions') {
-                subscriptions.add((request.data as Map)['type'] as String);
+                final type = (request.data as Map)['type'] as String;
+                subscriptions.add(type);
+                if (type == TwitchHelixClient.followSubscriptionType) {
+                  data = [
+                    {'id': 'follow'},
+                  ];
+                }
               }
               handler.resolve(
                 Response(
@@ -309,8 +319,9 @@ void main() {
               ...TwitchHelixClient.chatSubscriptionTypes,
               TwitchHelixClient.rewardSubscriptionType,
               TwitchHelixClient.bitsSubscriptionType,
+              TwitchHelixClient.followSubscriptionType,
             });
-            expect(subscriptions, hasLength(7));
+            expect(subscriptions, hasLength(8));
           },
           zoneSpecification: ZoneSpecification(
             createPeriodicTimer: (self, parent, zone, duration, callback) {

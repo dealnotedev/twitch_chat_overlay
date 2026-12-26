@@ -158,6 +158,7 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
                         chatSource: _viewModel.chatState,
                         messageLifetimeMinutes:
                             state.layout.messageLifetimeMinutes,
+                        notificationSettings: state.layout.notificationSettings,
                         interactive: state.host.interactive,
                         onSignIn: _viewModel.signIn,
                         onSignOut: _viewModel.signOut,

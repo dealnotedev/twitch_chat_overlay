@@ -39,6 +39,16 @@ void main() {
     final l10n = AppLocalizations.of(tester.element(followers));
     for (final (key, label) in [
       ('new-chatter-notifications-switch', l10n.newChatterNotificationsLabel),
+      ('raid-notifications-switch', l10n.raidNotificationsLabel),
+      (
+        'subscription-notifications-switch',
+        l10n.subscriptionNotificationsLabel,
+      ),
+      (
+        'channel-points-notifications-switch',
+        l10n.channelPointsNotificationsLabel,
+      ),
+      ('power-up-notifications-switch', l10n.powerUpNotificationsLabel),
       ('new-follower-notifications-switch', l10n.newFollowerNotificationsLabel),
       ('viewer-count-switch', l10n.viewerCountComponent),
       ('connection-indicator-switch', l10n.connectionIndicatorComponent),
@@ -100,7 +110,25 @@ void main() {
               .withNewFollowerNotifications(saved);
           await showPanel(FollowIssue.authorizationRequired);
           final l10n = AppLocalizations.of(tester.element(followers));
-          expect(find.text(l10n.newFollowerNotificationsLabel), findsOneWidget);
+          final labels = [
+            l10n.newChatterNotificationsLabel,
+            l10n.raidNotificationsLabel,
+            l10n.subscriptionNotificationsLabel,
+            l10n.channelPointsNotificationsLabel,
+            l10n.powerUpNotificationsLabel,
+            l10n.newFollowerNotificationsLabel,
+          ];
+          final controls = find.byType(NotificationControl);
+          final texts = find.descendant(
+            of: controls,
+            matching: find.byType(Text),
+          );
+          expect(controls, findsNWidgets(labels.length));
+          expect(tester.widgetList<Text>(texts).map((text) => text.data), [
+            ...labels,
+            l10n.newFollowerAuthorizationRequired,
+            l10n.reconnectTwitch,
+          ]);
           final help = find.text(l10n.newFollowerAuthorizationRequired);
           expect(
             tester.widget<Text>(help).style?.color,
@@ -124,16 +152,10 @@ void main() {
           expect(reconnect, findsNothing);
           expect(help, findsNothing);
           expect(find.byIcon(Icons.lock_outline), findsNothing);
-          final controls = find.byType(NotificationControl);
-          expect(controls, findsNWidgets(2));
-          final texts = find.descendant(
-            of: controls,
-            matching: find.byType(Text),
+          expect(
+            tester.widgetList<Text>(texts).map((text) => text.data),
+            labels,
           );
-          expect(tester.widgetList<Text>(texts).map((text) => text.data), [
-            l10n.newChatterNotificationsLabel,
-            l10n.newFollowerNotificationsLabel,
-          ]);
           expect(tester.widget<CompactSwitch>(followers).value, saved);
           expect(tester.widget<CompactSwitch>(followers).onChanged, isNotNull);
         }
@@ -245,6 +267,20 @@ void main() {
         await tester.tap(notifications);
         await tester.pumpAndSettle();
         expect(layout.newChatterNotifications, isTrue);
+        for (final key in [
+          'raid-notifications-switch',
+          'subscription-notifications-switch',
+          'channel-points-notifications-switch',
+          'power-up-notifications-switch',
+        ]) {
+          final control = find.byKey(ValueKey(key));
+          await tester.ensureVisible(control);
+          await tester.pumpAndSettle();
+          expect(tester.widget<CompactSwitch>(control).value, isTrue);
+          await tester.tap(control);
+          await tester.pumpAndSettle();
+          expect(tester.widget<CompactSwitch>(control).value, isFalse);
+        }
         await tester.ensureVisible(followers);
         await tester.pumpAndSettle();
         expect(layout.newFollowerNotifications, isTrue);

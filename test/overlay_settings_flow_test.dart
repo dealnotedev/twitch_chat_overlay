@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observable_state/observable_state.dart';
 import 'package:twitch_chat_overlay/chat/chat_panel.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
 import 'package:twitch_chat_overlay/overlay/compact_switch.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout.dart';
@@ -43,6 +44,10 @@ void main() {
       final host = MethodChannelOverlayHost();
       final store = _LayoutStore();
       final chat = _Chat();
+      const initialEvents = ChatNotificationSettings(powerUps: false);
+      ChatNotificationSettings panelNotifications() =>
+          tester.widget<ChatPanel>(find.byType(ChatPanel)).notificationSettings;
+
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('en'),
@@ -54,6 +59,7 @@ void main() {
               top: .08,
               width: .32,
               height: .8,
+              notificationSettings: initialEvents,
               emoteOptions: ThirdPartyEmoteOptions(betterTtv: true),
             ),
             layoutStore: store,
@@ -67,7 +73,8 @@ void main() {
       final gear = find.byKey(const ValueKey('settings-toggle'));
       final panel = find.byKey(const ValueKey('overlay-settings-panel'));
       expect(gear, findsNothing);
-      expect(chat.followerNotificationsEnabled, isTrue);
+      expect(chat.followRetries, 0);
+      expect(panelNotifications(), initialEvents);
       // This is the event emitted by the global native hotkey.
       const codec = StandardMethodCodec();
       tester.binding.channelBuffers.push(
@@ -105,6 +112,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(chat.notificationsEnabled, isTrue);
       expect(store.saved!.newChatterNotifications, isTrue);
+      final withChatters = initialEvents.copyWith(newChatters: true);
+      expect(panelNotifications(), withChatters);
       final followers = find.byKey(
         const ValueKey('new-follower-notifications-switch'),
       );
@@ -120,17 +129,43 @@ void main() {
       expect(tester.widget<CompactSwitch>(followers).onChanged, isNull);
       expect(store.saved!.newFollowerNotifications, isTrue);
       expect(find.text('Reconnect Twitch'), findsOneWidget);
+      // Missing follow access must not block changes to other notifications.
+      Future<void> toggleEvent(
+        String key,
+        ChatNotificationSettings expected,
+      ) async {
+        final control = find.byKey(ValueKey(key));
+        await tester.ensureVisible(control);
+        await tester.pumpAndSettle();
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        expect(panelNotifications(), expected);
+        expect(store.saved!.notificationSettings, expected);
+        expect(store.saved!.newChatterNotifications, isTrue);
+        expect(store.saved!.newFollowerNotifications, isTrue);
+        expect(tester.widget<CompactSwitch>(followers).onChanged, isNull);
+      }
+
+      final noRaids = withChatters.copyWith(raids: false);
+      await toggleEvent('raid-notifications-switch', noRaids);
+      final noSubscriptions = noRaids.copyWith(subscriptions: false);
+      await toggleEvent('subscription-notifications-switch', noSubscriptions);
+      final noRewards = noSubscriptions.copyWith(channelPointsRewards: false);
+      await toggleEvent('channel-points-notifications-switch', noRewards);
+      final withPowerUps = noRewards.copyWith(powerUps: true);
+      await toggleEvent('power-up-notifications-switch', withPowerUps);
       chat.snapshot.set(const ChatState.idle());
       await tester.pumpAndSettle();
       expect(find.text('Reconnect Twitch'), findsNothing);
       expect(tester.widget<CompactSwitch>(followers).value, isTrue);
       await tester.ensureVisible(followers);
       await tester.pumpAndSettle();
-      expect(chat.followerNotificationsEnabled, isTrue);
       await tester.tap(followers);
       await tester.pumpAndSettle();
-      expect(chat.followerNotificationsEnabled, isFalse);
+      expect(chat.followRetries, 0);
       expect(store.saved!.newFollowerNotifications, isFalse);
+      final finalEvents = withPowerUps.copyWith(newFollowers: false);
+      expect(panelNotifications(), finalEvents);
       expect(chat.notificationsEnabled, isTrue);
       expect(store.saved!.newChatterNotifications, isTrue);
       final bttv = find.byKey(const ValueKey('integration-bttv'));
@@ -199,7 +234,9 @@ void main() {
       expect(panel, findsOneWidget);
       expect(tester.widget<Slider>(opacitySlider).value, 1);
       expect(tester.widget<CompactSwitch>(followers).value, isFalse);
-      expect(chat.followerNotificationsEnabled, isFalse);
+      expect(chat.followRetries, 0);
+      expect(panelNotifications(), finalEvents);
+      expect(store.saved!.notificationSettings, finalEvents);
       await tester.ensureVisible(capture);
       await tester.pumpAndSettle();
       expect(tester.widget<CompactSwitch>(capture).value, isTrue);
@@ -217,6 +254,72 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('only re-enabling unavailable follow notifications retries', (
+    tester,
+  ) async {
+    const channel = MethodChannel('overlay/window');
+    FakeTray();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getState') {
+        return {'topmost': true, 'interactive': true};
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final chat = _Chat();
+    chat.snapshot.set(
+      const ChatState(
+        status: ChatConnectionStatus.connected,
+        items: [],
+        followIssue: FollowIssue.unavailable,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: OverlaySurface(
+          initialLayout: const OverlayLayout.defaults(),
+          layoutStore: _LayoutStore(),
+          overlayHost: MethodChannelOverlayHost(),
+          twitchAuth: _Auth(),
+          twitchChat: chat,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-toggle')));
+    await tester.pumpAndSettle();
+
+    Future<void> toggle(String key) async {
+      final control = find.byKey(ValueKey(key));
+      await tester.ensureVisible(control);
+      await tester.pumpAndSettle();
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+
+    const followers = 'new-follower-notifications-switch';
+    expect(chat.followRetries, 0);
+    await toggle('raid-notifications-switch');
+    expect(chat.followRetries, 0);
+    await toggle(followers);
+    expect(chat.followRetries, 0);
+    await toggle(followers);
+    expect(chat.followRetries, 1);
+    chat.snapshot.set(
+      const ChatState(status: ChatConnectionStatus.connected, items: []),
+    );
+    await tester.pumpAndSettle();
+    await toggle(followers);
+    await toggle(followers);
+    expect(chat.followRetries, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('capture changes save only after success and allow retry', (
     tester,
@@ -316,11 +419,10 @@ class _Chat extends Fake implements TwitchChatSession {
   final snapshot = ObservableValue<ChatState>(current: const ChatState.idle());
   ThirdPartyEmoteOptions? options;
   bool notificationsEnabled = false;
-  bool? followerNotificationsEnabled;
+  int followRetries = 0;
 
   @override
-  void setNewFollowerNotifications(bool enabled) =>
-      followerNotificationsEnabled = enabled;
+  void retryFollowSubscription() => followRetries++;
 
   @override
   void setNewChatterNotifications(bool enabled) =>

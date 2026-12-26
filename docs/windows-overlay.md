@@ -65,10 +65,12 @@ read-mode indicators take effect immediately and save automatically.
   to select 1–60 minutes for a smooth fade-out. One step below 1 minute restores
   unlimited lifetime. See [chat history](twitch-chat.md#chat-history) for expiration
   after a restart.
-- **Notifications** controls [New users in chat](twitch-chat.md#new-users-in-chat)
-  and [New followers](twitch-chat.md#new-followers) independently. If **New followers**
-  is locked, select **Reconnect Twitch** to grant access. You can keep using
-  chat without granting it.
+- **Notifications** controls [New users in chat](twitch-chat.md#new-users-in-chat),
+  **Raids**, **Subscriptions**, **Channel Points rewards**, **Power-ups**, and
+  [New followers](twitch-chat.md#new-followers). Each switch immediately
+  [filters the current chat](twitch-chat.md#notification-settings) and saves
+  your choice. If **New followers** is locked, select **Reconnect Twitch**
+  to grant access. You can keep using chat without granting it.
 - **Indicators** lets you show or hide **Viewer count** and **Connection indicator**
   independently in locked mode. Click or drag the switch, or focus it with
   `Tab` and press `Space`. Clicking the label leaves the setting unchanged.

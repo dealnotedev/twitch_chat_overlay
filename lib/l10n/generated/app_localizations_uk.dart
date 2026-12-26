@@ -59,6 +59,18 @@ class AppLocalizationsUk extends AppLocalizations {
       'Не вдалося перевірити учасників чату. Повторюємо автоматично.';
 
   @override
+  String get raidNotificationsLabel => 'Рейди';
+
+  @override
+  String get subscriptionNotificationsLabel => 'Підписки';
+
+  @override
+  String get channelPointsNotificationsLabel => 'Нагороди за бали каналу';
+
+  @override
+  String get powerUpNotificationsLabel => 'Підсилення';
+
+  @override
   String get newFollowerNotificationsLabel => 'Нові фоловери';
 
   @override

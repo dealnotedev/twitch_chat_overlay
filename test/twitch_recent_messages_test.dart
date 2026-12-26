@@ -102,6 +102,10 @@ void main() {
     ) as AddChatItem;
     expect((result.item as ChatNotice).systemMessage, 'Viewer subscribed!');
     expect(result.item.isHistorical, isTrue);
+    final timeline = ChatTimeline()..apply(result);
+    expect(timeline.apply(const ClearUserMessages('other')), isFalse);
+    expect(timeline.apply(const ClearUserMessages('viewer')), isTrue);
+    expect(timeline.items, isEmpty);
     expect(
       parseRecentMessage(
         '@target-msg-id=id :server CLEARMSG #owner :hello',

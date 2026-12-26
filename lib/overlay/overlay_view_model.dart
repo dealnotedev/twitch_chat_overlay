@@ -48,7 +48,6 @@ final class OverlayViewModel extends BaseViewModel {
   }) : _host = host {
     _chat.setEmoteOptions(initialLayout.emoteOptions);
     _chat.setNewChatterNotifications(initialLayout.newChatterNotifications);
-    _chat.setNewFollowerNotifications(initialLayout.newFollowerNotifications);
     _frame = register(
       ObservableValue(
         current: OverlayFrameState(
@@ -183,12 +182,15 @@ final class OverlayViewModel extends BaseViewModel {
     _layoutDirty = true;
     _frame.set(_frame.current.copyWith(layout: layout));
     if (!isDisposed) _chat.setEmoteOptions(layout.emoteOptions);
-    if (!isDisposed) {
+    if (!isDisposed &&
+        layout.newChatterNotifications != previous.newChatterNotifications) {
       _chat.setNewChatterNotifications(layout.newChatterNotifications);
     }
     if (!isDisposed &&
-        layout.newFollowerNotifications != previous.newFollowerNotifications) {
-      _chat.setNewFollowerNotifications(layout.newFollowerNotifications);
+        layout.newFollowerNotifications &&
+        !previous.newFollowerNotifications &&
+        _chat.state.followIssue == FollowIssue.unavailable) {
+      _chat.retryFollowSubscription();
     }
   }
 

@@ -86,7 +86,7 @@ abstract interface class TwitchChatSession {
   Future<List<ChatEmote>> loadEmotes({bool refresh = false});
   void setEmoteOptions(ThirdPartyEmoteOptions options);
   void setNewChatterNotifications(bool enabled);
-  void setNewFollowerNotifications(bool enabled);
+  void retryFollowSubscription();
   Future<SendChatResult> send(String message, {String? replyTo});
   Future<void> deleteMessage(String messageId);
 }
@@ -100,7 +100,6 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
     this.thirdPartyEmotes,
     this._emoteOptions = const ThirdPartyEmoteOptions(),
     bool newChatterNotifications = false,
-    this._newFollowerNotifications = false,
   }) {
     _chatterMonitor = TwitchChatterMonitor(
       auth: _auth,
@@ -147,7 +146,6 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
   final TwitchChatEventMapper _mapper = const TwitchChatEventMapper();
   late final TwitchChatterMonitor _chatterMonitor;
   NewChatterIssue? _newChatterIssue;
-  bool _newFollowerNotifications;
   FollowIssue? _followIssue;
   _FollowSubscription? _follows;
   final ChatTimeline _timeline = ChatTimeline();
@@ -298,10 +296,9 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
       _chatterMonitor.setEnabled(enabled);
 
   @override
-  void setNewFollowerNotifications(bool enabled) {
-    if (_newFollowerNotifications == enabled) return;
-    _newFollowerNotifications = enabled;
-    if (_followIssue == FollowIssue.unavailable) _setFollowIssue(null);
+  void retryFollowSubscription() {
+    if (_followIssue != FollowIssue.unavailable) return;
+    _setFollowIssue(null);
     unawaited(_syncFollows());
   }
 
@@ -522,7 +519,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
         final mutation = _mapper.map(envelope);
         if (mutation case AddChatItem(item: ChatFollow())) {
           final subscription = _map(_map(envelope['payload'])['subscription']);
-          if (!_wantsFollows || !_matchesFollow(subscription)) return;
+          if (!_canReceiveFollows || !_matchesFollow(subscription)) return;
         }
         if (mutation != null && _applyMutation(mutation)) {
           unawaited(_loadBadges(''));
@@ -563,7 +560,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
           _follows = _FollowSubscription();
           if (status == 'authorization_revoked') {
             _setFollowIssue(FollowIssue.authorizationRequired);
-          } else if (_newFollowerNotifications) {
+          } else {
             _setFollowIssue(FollowIssue.unavailable);
           }
           return;
@@ -693,7 +690,8 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
     }
   }
 
-  bool get _wantsFollows => _newFollowerNotifications && _followIssue == null;
+  // Follow visibility is local. Keep receiving events while access is granted.
+  bool get _canReceiveFollows => _followIssue == null;
 
   bool _matchesFollow(Map<String, Object?> subscription) {
     final follows = _follows;
@@ -734,12 +732,11 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
     if (follows == null || follows.syncing || broadcasterId == null) return;
     follows.syncing = true;
     try {
-      // Serialize changes and check the latest switch value after each request.
-      // In particular a late POST after disabling must be followed by DELETE.
+      // A fresh grant can change permissions while a request is in flight.
       while (follows == _follows &&
           _state.status == ChatConnectionStatus.connected) {
         final id = follows.id;
-        if (_wantsFollows == (id != null)) return;
+        if (_canReceiveFollows == (id != null)) return;
         final sessionId = _active?.sessionId;
         if (sessionId == null) return;
         try {
@@ -757,8 +754,8 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
           }
         } catch (error) {
           // On a failed DELETE retain the ID. Delivery is already suppressed
-          // locally and enabling again must not create a duplicate.
-          if (follows != _follows || id != null || !_wantsFollows) return;
+          // locally and a fresh grant must not create a duplicate.
+          if (follows != _follows || id != null || !_canReceiveFollows) return;
           if (sessionId != _active?.sessionId) continue;
           final status = error is DioException
               ? error.response?.statusCode

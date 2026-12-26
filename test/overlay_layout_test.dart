@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout_store.dart';
 import 'package:twitch_chat_overlay/emotes/emote_options.dart';
@@ -12,7 +13,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'follower notifications default on for new and existing layouts',
+    'notification defaults and saved preferences work with or without geometry',
     () async {
       final store = SharedPreferencesOverlayLayoutStore();
       for (final values in [
@@ -25,15 +26,53 @@ void main() {
         },
       ]) {
         SharedPreferences.setMockInitialValues(values);
-        expect((await store.load()).newFollowerNotifications, isTrue);
+        final defaults = await store.load();
+        expect(defaults.newChatterNotifications, isFalse);
+        expect(defaults.newFollowerNotifications, isTrue);
+        expect(defaults.notificationSettings.raids, isTrue);
+        expect(defaults.notificationSettings.subscriptions, isTrue);
+        expect(defaults.notificationSettings.channelPointsRewards, isTrue);
+        expect(defaults.notificationSettings.powerUps, isTrue);
         SharedPreferences.setMockInitialValues({
           ...values,
+          'overlay.notifications.newChatters': true,
           'overlay.notifications.newFollowers': false,
+          'overlay.notifications.subscriptions': false,
+          'overlay.notifications.powerUps': false,
         });
-        expect((await store.load()).newFollowerNotifications, isFalse);
+        final partial = await store.load();
+        expect(partial.newFollowerNotifications, isFalse);
+        expect(
+          partial.notificationSettings,
+          const ChatNotificationSettings(
+            newChatters: true,
+            subscriptions: false,
+            powerUps: false,
+            newFollowers: false,
+          ),
+        );
       }
     },
   );
+
+  test('each chat event preference saves and restores independently', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = SharedPreferencesOverlayLayoutStore();
+    for (final settings in const [
+      ChatNotificationSettings(newChatters: true),
+      ChatNotificationSettings(raids: false),
+      ChatNotificationSettings(subscriptions: false),
+      ChatNotificationSettings(channelPointsRewards: false),
+      ChatNotificationSettings(powerUps: false),
+      ChatNotificationSettings(newFollowers: false),
+      ChatNotificationSettings(),
+    ]) {
+      await store.save(
+        const OverlayLayout.defaults().withNotificationSettings(settings),
+      );
+      expect((await store.load()).notificationSettings, settings);
+    }
+  });
 
   test(
     'notification preferences persist independently through layout changes',
@@ -41,7 +80,12 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final store = SharedPreferencesOverlayLayoutStore();
       expect((await store.load()).newChatterNotifications, isFalse);
+      const events = ChatNotificationSettings(
+        raids: false,
+        channelPointsRewards: false,
+      );
       final layout = const OverlayLayout.defaults()
+          .withNotificationSettings(events)
           .withNewFollowerNotifications(false)
           .withNewChatterNotifications(true)
           .withEmoteOptions(const ThirdPartyEmoteOptions(sevenTv: true))
@@ -57,15 +101,17 @@ void main() {
           .resizeBy(ResizeHandle.bottomRight, const Offset(20, 20), viewport);
       expect(layout.newChatterNotifications, isTrue);
       expect(layout.newFollowerNotifications, isFalse);
+      final changed = events.copyWith(newChatters: true, newFollowers: false);
+      expect(layout.notificationSettings, changed);
       await store.save(layout);
       final restored = await store.load();
+      expect(restored.notificationSettings, changed);
       expect(restored.newChatterNotifications, isTrue);
       expect(restored.newFollowerNotifications, isFalse);
       final enabled = restored.withNewFollowerNotifications(true);
       expect(enabled.newChatterNotifications, isTrue);
       await store.save(enabled.withNewChatterNotifications(false));
-      expect((await store.load()).newChatterNotifications, isFalse);
-      expect((await store.load()).newFollowerNotifications, isTrue);
+      expect((await store.load()).notificationSettings, events);
     },
   );
 

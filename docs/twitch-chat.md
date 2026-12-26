@@ -107,6 +107,27 @@ have dedicated cards with the raider's Twitch avatar, name, viewer count and
 shared origin, using the existing chat notification subscription without
 subscribing to a second raid event stream.
 
+## Notification settings
+
+The overlay keeps received events in memory for the current chat session.
+Changing a switch immediately hides or restores matching cards in their
+original positions, including cards from restored chat history. Hidden cards
+still expire according to **Message lifetime**. Deleted and expired items
+stay hidden. The overlay saves the switches between sessions.
+
+These four switches default to on and leave the EventSub connection unchanged.
+
+- **Raids** includes raids from Shared Chat.
+- **Subscriptions** includes new subscriptions, resubscriptions and gifts.
+  Hiding a notice keeps the viewer's own text and emotes in chat.
+- **Channel Points rewards** controls custom reward cards. Chat messages
+  with redemption input and highlighted messages remain visible.
+- **Power-ups** controls payment receipts, including On-Screen Celebration.
+  Chat messages, message effects, giant emotes and Cheers remain visible.
+
+**New followers** also keeps receiving events while hidden if the account
+has granted access. **New users in chat** stops polling when switched off.
+
 ## Viewer count
 
 In locked mode, the viewer count appears beside the connection indicator in one
@@ -130,13 +151,14 @@ off and locked until the user selects **Reconnect Twitch** and grants access.
 The overlay preserves the saved preference while access is missing. Cancelling
 or declining a reconnect keeps the previous session if it is still valid.
 
-When enabled and authorized, the overlay subscribes to
+With access, the overlay subscribes to
 [`channel.follow` version 2](https://dev.twitch.tv/docs/eventsub/reference/channel#channel-follow)
-on the chat WebSocket. Disabling the switch immediately stops new cards and
-removes the subscription by ID. Existing cards remain in the timeline.
+on the chat WebSocket even if the switch is off. Turning the switch back on
+reveals follows received during the session that are still within their lifetime.
 Server migrations inherit the subscription. A new connection recreates it
-when needed. Duplicate deliveries are ignored. A failed follow subscription
-leaves chat connected and shows a message under the switch.
+when authorized. Duplicate deliveries are ignored. A failed follow subscription
+leaves chat connected. With notifications enabled, the switch shows a
+message explaining how to retry.
 
 ## New users in chat
 

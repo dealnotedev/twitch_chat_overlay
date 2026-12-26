@@ -23,6 +23,7 @@ final class ChatTimeline {
         _items.removeWhere(
           (_, item) => switch (item) {
             ChatUserMessage() => item.userId == userId,
+            ChatNotice() => item.userId == userId,
             ChatRewardRedemption() => item.userId == userId,
             ChatPowerUp() => item.userId == userId,
             ChatChatterArrival() => item.userId == userId,

@@ -9,6 +9,8 @@ import 'package:twitch_chat_overlay/chat/chat_message_entrance.dart';
 import 'package:twitch_chat_overlay/chat/chat_message_retention.dart';
 import 'package:twitch_chat_overlay/chat/chat_panel_error.dart';
 import 'package:twitch_chat_overlay/chat/emote_catalog.dart';
+import 'package:twitch_chat_overlay/chat/notification_filter.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_badges.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_actions.dart';
@@ -25,10 +27,12 @@ final class ChatPanelConfig {
     required this.send,
     required this.loadEmotes,
     this.deleteMessage,
+    this.notificationSettings = const ChatNotificationSettings(),
   });
 
   final bool interactive;
   final int messageLifetimeMinutes;
+  final ChatNotificationSettings notificationSettings;
   final ChatSend send;
   final ChatLoadEmotes loadEmotes;
   final Future<void> Function(String messageId)? deleteMessage;
@@ -225,6 +229,8 @@ final class ChatPanelViewModel extends BaseViewModel {
         previous.interactive != config.interactive ||
         previous.messageLifetimeMinutes != config.messageLifetimeMinutes) {
       _sync();
+    } else if (previous.notificationSettings != config.notificationSettings) {
+      _publishRecent();
     }
   }
 
@@ -263,16 +269,17 @@ final class ChatPanelViewModel extends BaseViewModel {
           now - arrivedAt >= ChatMessageEntrance.duration,
     );
     for (final item in chat.items) {
-      if (!item.isHistorical && !previousIds.contains(item.id)) {
+      if (!item.isHistorical &&
+          !previousIds.contains(item.id) &&
+          filterNotification(item, _config.notificationSettings) != null) {
         _messageArrivals[item.id] = now;
       }
     }
     // Messages and reconnects must never bring the startup hint back.
     _publishRecent(
       hideStartupHint:
-          _recent.visibleItems.isNotEmpty ||
-          (previousChat.status == ChatConnectionStatus.connected &&
-              chat.status != ChatConnectionStatus.connected),
+          previousChat.status == ChatConnectionStatus.connected &&
+          chat.status != ChatConnectionStatus.connected,
     );
     if (isDisposed) return;
     _session.set(_presentation(auth, chat));
@@ -283,22 +290,32 @@ final class ChatPanelViewModel extends BaseViewModel {
     return arrivedAt == null ? null : _arrivalClock.elapsed - arrivedAt;
   }
 
-  ChatMessagesState _messagesState() => ChatMessagesState(
-    items: _recent.visibleItems,
-    fadingIds: _recent.visibleItems
-        .where((item) => _recent.isFading(item.id))
-        .map((item) => item.id),
-    userColors: {
-      for (final message in _chatSnapshot.items.whereType<ChatUserMessage>())
-        message.userId: message.color,
-    },
-  );
+  ChatMessagesState _messagesState() {
+    // Keep the full timeline in retention so hidden cards age and expire normally.
+    final items = <ChatItem>[];
+    final fadingIds = <String>[];
+    for (final item in _recent.visibleItems) {
+      final visible = filterNotification(item, _config.notificationSettings);
+      if (visible == null) continue;
+      items.add(visible);
+      if (_recent.isFading(item.id)) fadingIds.add(item.id);
+    }
+    return ChatMessagesState(
+      items: items,
+      fadingIds: fadingIds,
+      userColors: {
+        for (final message in _chatSnapshot.items.whereType<ChatUserMessage>())
+          message.userId: message.color,
+      },
+    );
+  }
 
   void _publishRecent({bool hideStartupHint = false}) {
     if (isDisposed) return;
-    if (hideStartupHint) _startupHintTimer?.cancel();
     final current = _timeline.current;
     final next = _messagesState();
+    hideStartupHint = hideStartupHint || next.items.isNotEmpty;
+    if (hideStartupHint) _startupHintTimer?.cancel();
     final messagesChanged =
         !listEquals(current.messages.items, next.items) ||
         !setEquals(current.messages.fadingIds, next.fadingIds) ||

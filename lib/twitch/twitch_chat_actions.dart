@@ -14,7 +14,9 @@ bool canDeleteTwitchMessage(
   String broadcasterId, {
   DateTime? now,
 }) {
-  if (message.id.trim().isEmpty || message.userId == broadcasterId) {
+  if (message.fromNotice ||
+      message.id.trim().isEmpty ||
+      message.userId == broadcasterId) {
     return false;
   }
   if ((now ?? DateTime.now().toUtc()).difference(message.receivedAt) >=

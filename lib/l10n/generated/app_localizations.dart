@@ -188,6 +188,30 @@ abstract class AppLocalizations {
   /// **'Could not check chat participants. Retrying automatically.'**
   String get newChatterUnavailable;
 
+  /// No description provided for @raidNotificationsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Raids'**
+  String get raidNotificationsLabel;
+
+  /// No description provided for @subscriptionNotificationsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions'**
+  String get subscriptionNotificationsLabel;
+
+  /// No description provided for @channelPointsNotificationsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel Points rewards'**
+  String get channelPointsNotificationsLabel;
+
+  /// No description provided for @powerUpNotificationsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Power-ups'**
+  String get powerUpNotificationsLabel;
+
   /// No description provided for @newFollowerNotificationsLabel.
   ///
   /// In en, this message translates to:

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:observable_state/observable_state.dart';
 import 'package:twitch_chat_overlay/chat/chat_item.dart';
 import 'package:twitch_chat_overlay/chat/chat_panel_view_model.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_actions.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
@@ -34,9 +35,11 @@ ChatPanelConfig _config({
   ChatSend? send,
   Future<void> Function(String)? delete,
   int messageLifetimeMinutes = 0,
+  ChatNotificationSettings notifications = const ChatNotificationSettings(),
 }) => ChatPanelConfig(
   interactive: true,
   messageLifetimeMinutes: messageLifetimeMinutes,
+  notificationSettings: notifications,
   send: send ?? (_, {String? replyTo}) async => _sent,
   loadEmotes: ({bool refresh = false}) async => [],
   deleteMessage: delete,
@@ -117,6 +120,67 @@ void main() {
     expect(events, hasLength(1));
     expect(events.single.messages.items.single.id, 'new');
     expect(events.single.startupHint.visible, isFalse);
+  });
+
+  testWidgets('muted cards keep their lifetime and never replay on reveal', (
+    tester,
+  ) async {
+    final chat = _source();
+    final model = _model(chat: chat);
+    void showRaids(bool enabled) => model.update(
+      auth: _auth,
+      chat: chat,
+      config: _config(
+        messageLifetimeMinutes: 1,
+        notifications: ChatNotificationSettings(raids: enabled),
+      ),
+    );
+
+    showRaids(false);
+    final raid = ChatRaid(
+      id: 'raid',
+      receivedAt: DateTime.now(),
+      userName: 'Streamer',
+      viewerCount: 42,
+    );
+    chat.set(_chat(items: [raid]));
+    expect(model.timeline.current.messages.items, isEmpty);
+    expect(model.timeline.current.startupHint.visible, isTrue);
+    showRaids(true);
+    expect(model.timeline.current.messages.items, [raid]);
+    expect(model.timeline.current.startupHint.visible, isFalse);
+    expect(model.entranceElapsed(raid.id), isNull);
+    showRaids(false);
+    await tester.pump(const Duration(minutes: 1, seconds: 1));
+    showRaids(true);
+    expect(chat.current.items, [raid]);
+    expect(model.timeline.current.messages.items, isEmpty);
+  });
+
+  test('notifications removed while hidden stay gone after enabling', () {
+    final chat = _source();
+    final model = _model(chat: chat);
+    model.update(
+      auth: _auth,
+      chat: chat,
+      config: _config(
+        notifications: const ChatNotificationSettings(newFollowers: false),
+      ),
+    );
+    final message = _message('parent');
+    final follow = ChatFollow(
+      id: 'follow',
+      receivedAt: DateTime.now(),
+      userId: 'viewer',
+      userName: 'Viewer',
+    );
+    chat.set(_chat(items: [message, follow]));
+    model.composer.startReply(message);
+    expect(model.timeline.current.messages.items, [message]);
+    chat.set(_chat(items: [message]));
+    model.update(auth: _auth, chat: chat, config: _config());
+    expect(model.timeline.current.messages.items, [message]);
+    expect(model.composer.editor.current.replyTo?.parentMessageId, message.id);
   });
 
   testWidgets('startup hint transitions reuse the message snapshot', (

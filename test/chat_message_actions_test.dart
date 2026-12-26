@@ -10,6 +10,7 @@ import 'package:twitch_chat_overlay/chat/chat_item.dart';
 import 'package:twitch_chat_overlay/chat/chat_message_actions.dart';
 import 'package:twitch_chat_overlay/chat/chat_message_content.dart';
 import 'package:twitch_chat_overlay/chat/chat_panel.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_actions.dart';
@@ -23,6 +24,39 @@ final input = find.byKey(const ValueKey('chat-message-input'));
 TestGesture? activeMouse;
 
 void main() {
+  testWidgets('muting subscriptions keeps the viewer text copyable only', (
+    tester,
+  ) async {
+    final notice = ChatNotice(
+      id: 'resub',
+      receivedAt: DateTime.now(),
+      noticeType: 'resub',
+      systemMessage: 'Viewer subscribed again!',
+      userId: 'viewer',
+      userName: 'Viewer',
+      color: null,
+      badges: const [],
+      fragments: const [ChatTextFragment(text: 'Hello again!')],
+    );
+    await tester.pumpWidget(app([notice]));
+    expect(find.text(notice.systemMessage), findsOneWidget);
+    await tester.pumpWidget(
+      app([
+        notice,
+      ], notifications: const ChatNotificationSettings(subscriptions: false)),
+    );
+    expect(find.text(notice.systemMessage), findsNothing);
+    final actions = tester.widget<ChatMessageActions>(
+      find.byType(ChatMessageActions),
+    );
+    expect(actions.copyText, 'Hello again!');
+    expect(actions.onDelete, isNull);
+    expect(actions.onReply, isNull);
+    await tester.pumpWidget(app([notice]));
+    expect(find.text(notice.systemMessage), findsOneWidget);
+    expect(find.byType(ChatMessageContent), findsOneWidget);
+  });
+
   testWidgets(
     'interactive mode and hovered actions preserve message width and height',
     (tester) async {
@@ -230,6 +264,7 @@ ChatUserMessage message(
 
 Widget app(
   List<ChatItem> messages, {
+  ChatNotificationSettings notifications = const ChatNotificationSettings(),
   bool interactive = true,
   double fontSize = 13.5,
   int fontWeight = 500,
@@ -246,6 +281,7 @@ Widget app(
         width: 320,
         height: 460,
         child: ChatPanel(
+          notificationSettings: notifications,
           chatFontSize: fontSize,
           chatFontWeight: fontWeight,
           authSource: Observable.value(

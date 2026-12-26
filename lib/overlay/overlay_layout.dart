@@ -1,16 +1,12 @@
 import 'dart:ui';
 
-import 'package:twitch_chat_overlay/platform/overlay_display.dart';
-
-import 'package:twitch_chat_overlay/emotes/emote_options.dart';
-
-import 'package:twitch_chat_overlay/chat/chat_font_weight.dart';
-
 import 'package:twitch_chat_overlay/chat/chat_font_size.dart';
-
-import 'package:twitch_chat_overlay/chat/gif_playback.dart';
-
+import 'package:twitch_chat_overlay/chat/chat_font_weight.dart';
 import 'package:twitch_chat_overlay/chat/chat_message_retention.dart';
+import 'package:twitch_chat_overlay/chat/gif_playback.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
+import 'package:twitch_chat_overlay/emotes/emote_options.dart';
+import 'package:twitch_chat_overlay/platform/overlay_display.dart';
 
 enum ResizeHandle {
   topLeft,
@@ -39,30 +35,13 @@ final class OverlayLayout {
     this.chatFontWeight = ChatFontWeight.defaultWeight,
     this.showViewerCount = true,
     this.showConnectionIndicator = true,
-    this.newChatterNotifications = false,
-    this.newFollowerNotifications = true,
+    this.notificationSettings = const ChatNotificationSettings(),
     this.excludedFromCapture = false,
     this.emoteOptions = const ThirdPartyEmoteOptions(),
   });
 
   const OverlayLayout.defaults()
-    : monitorId = null,
-      left = 0.69,
-      top = 0.08,
-      width = 0.28,
-      height = 0.72,
-      backgroundOpacity = defaultBackgroundOpacity,
-      contentOpacity = defaultContentOpacity,
-      messageLifetimeMinutes = ChatMessageRetention.defaultMinutes,
-      gifPlayCount = GifPlayback.defaultCount,
-      chatFontSize = ChatFontSize.defaultSize,
-      chatFontWeight = ChatFontWeight.defaultWeight,
-      showViewerCount = true,
-      showConnectionIndicator = true,
-      newChatterNotifications = false,
-      newFollowerNotifications = true,
-      excludedFromCapture = false,
-      emoteOptions = const ThirdPartyEmoteOptions();
+    : this(left: 0.69, top: 0.08, width: 0.28, height: 0.72);
 
   static const double defaultContentOpacity = 1.0;
   static const double defaultBackgroundOpacity = 0.85;
@@ -82,228 +61,101 @@ final class OverlayLayout {
   final int chatFontWeight;
   final bool showViewerCount;
   final bool showConnectionIndicator;
-  final bool newChatterNotifications;
-  final bool newFollowerNotifications;
+  final ChatNotificationSettings notificationSettings;
   final bool excludedFromCapture;
   final ThirdPartyEmoteOptions emoteOptions;
 
+  bool get newChatterNotifications => notificationSettings.newChatters;
+  bool get newFollowerNotifications => notificationSettings.newFollowers;
+
+  OverlayLayout _copyWith({
+    String? monitorId,
+    double? left,
+    double? top,
+    double? width,
+    double? height,
+    double? backgroundOpacity,
+    double? contentOpacity,
+    int? messageLifetimeMinutes,
+    int? gifPlayCount,
+    double? chatFontSize,
+    int? chatFontWeight,
+    bool? showViewerCount,
+    bool? showConnectionIndicator,
+    ChatNotificationSettings? notificationSettings,
+    bool? excludedFromCapture,
+    ThirdPartyEmoteOptions? emoteOptions,
+  }) => OverlayLayout(
+    monitorId: monitorId ?? this.monitorId,
+    left: left ?? this.left,
+    top: top ?? this.top,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    backgroundOpacity: backgroundOpacity ?? this.backgroundOpacity,
+    contentOpacity: contentOpacity ?? this.contentOpacity,
+    messageLifetimeMinutes:
+        messageLifetimeMinutes ?? this.messageLifetimeMinutes,
+    gifPlayCount: gifPlayCount ?? this.gifPlayCount,
+    chatFontSize: chatFontSize ?? this.chatFontSize,
+    chatFontWeight: chatFontWeight ?? this.chatFontWeight,
+    showViewerCount: showViewerCount ?? this.showViewerCount,
+    showConnectionIndicator:
+        showConnectionIndicator ?? this.showConnectionIndicator,
+    notificationSettings: notificationSettings ?? this.notificationSettings,
+    excludedFromCapture: excludedFromCapture ?? this.excludedFromCapture,
+    emoteOptions: emoteOptions ?? this.emoteOptions,
+  );
+
   OverlayLayout withNewChatterNotifications(bool value) =>
-      _withNotifications(newChatterNotifications: value);
+      withNotificationSettings(
+        notificationSettings.copyWith(newChatters: value),
+      );
+
+  OverlayLayout withNotificationSettings(ChatNotificationSettings value) =>
+      _copyWith(notificationSettings: value);
 
   OverlayLayout withNewFollowerNotifications(bool value) =>
-      _withNotifications(newFollowerNotifications: value);
+      withNotificationSettings(
+        notificationSettings.copyWith(newFollowers: value),
+      );
 
-  OverlayLayout _withNotifications({
-    bool? newChatterNotifications,
-    bool? newFollowerNotifications,
-  }) => OverlayLayout(
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
-    contentOpacity: contentOpacity,
-    messageLifetimeMinutes: messageLifetimeMinutes,
-    gifPlayCount: gifPlayCount,
-    chatFontSize: chatFontSize,
-    chatFontWeight: chatFontWeight,
-    showViewerCount: showViewerCount,
-    showConnectionIndicator: showConnectionIndicator,
-    excludedFromCapture: excludedFromCapture,
-    emoteOptions: emoteOptions,
-    newChatterNotifications:
-        newChatterNotifications ?? this.newChatterNotifications,
-    newFollowerNotifications:
-        newFollowerNotifications ?? this.newFollowerNotifications,
-  );
+  OverlayLayout withEmoteOptions(ThirdPartyEmoteOptions value) =>
+      _copyWith(emoteOptions: value);
 
-  OverlayLayout withEmoteOptions(ThirdPartyEmoteOptions value) => OverlayLayout(
-    excludedFromCapture: excludedFromCapture,
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
-    contentOpacity: contentOpacity,
-    messageLifetimeMinutes: messageLifetimeMinutes,
-    gifPlayCount: gifPlayCount,
-    chatFontSize: chatFontSize,
-    chatFontWeight: chatFontWeight,
-    showViewerCount: showViewerCount,
-    showConnectionIndicator: showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
-    emoteOptions: value,
-  );
-
-  OverlayLayout withExcludedFromCapture(bool value) => OverlayLayout(
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
-    contentOpacity: contentOpacity,
-    messageLifetimeMinutes: messageLifetimeMinutes,
-    gifPlayCount: gifPlayCount,
-    chatFontSize: chatFontSize,
-    chatFontWeight: chatFontWeight,
-    showViewerCount: showViewerCount,
-    showConnectionIndicator: showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
-    emoteOptions: emoteOptions,
-    excludedFromCapture: value,
-  );
+  OverlayLayout withExcludedFromCapture(bool value) =>
+      _copyWith(excludedFromCapture: value);
 
   OverlayLayout withVisibleComponents({
     bool? showViewerCount,
     bool? showConnectionIndicator,
-  }) => OverlayLayout(
-    excludedFromCapture: excludedFromCapture,
-    emoteOptions: emoteOptions,
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
-    contentOpacity: contentOpacity,
-    messageLifetimeMinutes: messageLifetimeMinutes,
-    gifPlayCount: gifPlayCount,
-    chatFontSize: chatFontSize,
-    chatFontWeight: chatFontWeight,
-    showViewerCount: showViewerCount ?? this.showViewerCount,
-    showConnectionIndicator:
-        showConnectionIndicator ?? this.showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
-  );
-
-  OverlayLayout withChatFontWeight(int value) => OverlayLayout(
-    excludedFromCapture: excludedFromCapture,
-    emoteOptions: emoteOptions,
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
-    contentOpacity: contentOpacity,
-    messageLifetimeMinutes: messageLifetimeMinutes,
-    gifPlayCount: gifPlayCount,
-    chatFontSize: chatFontSize,
-    chatFontWeight: ChatFontWeight.normalize(value),
+  }) => _copyWith(
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
   );
 
-  OverlayLayout withChatFontSize(double value) => OverlayLayout(
-    excludedFromCapture: excludedFromCapture,
-    emoteOptions: emoteOptions,
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
-    contentOpacity: contentOpacity,
-    messageLifetimeMinutes: messageLifetimeMinutes,
-    gifPlayCount: gifPlayCount,
-    chatFontSize: ChatFontSize.normalize(value),
-    showViewerCount: showViewerCount,
-    showConnectionIndicator: showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
-    chatFontWeight: chatFontWeight,
-  );
+  OverlayLayout withChatFontWeight(int value) =>
+      _copyWith(chatFontWeight: ChatFontWeight.normalize(value));
 
-  OverlayLayout withMessageLifetimeMinutes(int value) => OverlayLayout(
-    excludedFromCapture: excludedFromCapture,
-    emoteOptions: emoteOptions,
-    showViewerCount: showViewerCount,
-    showConnectionIndicator: showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
-    chatFontSize: chatFontSize,
-    chatFontWeight: chatFontWeight,
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
-    contentOpacity: contentOpacity,
-    gifPlayCount: gifPlayCount,
+  OverlayLayout withChatFontSize(double value) =>
+      _copyWith(chatFontSize: ChatFontSize.normalize(value));
+
+  OverlayLayout withMessageLifetimeMinutes(int value) => _copyWith(
     messageLifetimeMinutes: value.clamp(
       ChatMessageRetention.minimumMinutes,
       ChatMessageRetention.maximumMinutes,
     ),
   );
 
-  OverlayLayout withBackgroundOpacity(double value) => OverlayLayout(
-    excludedFromCapture: excludedFromCapture,
-    emoteOptions: emoteOptions,
-    showViewerCount: showViewerCount,
-    showConnectionIndicator: showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
-    chatFontSize: chatFontSize,
-    chatFontWeight: chatFontWeight,
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: value.clamp(0.0, 1.0),
-    contentOpacity: contentOpacity,
-    gifPlayCount: gifPlayCount,
-    messageLifetimeMinutes: messageLifetimeMinutes,
-  );
+  OverlayLayout withBackgroundOpacity(double value) =>
+      _copyWith(backgroundOpacity: value.clamp(0.0, 1.0));
 
-  OverlayLayout withContentOpacity(double value) => OverlayLayout(
-    excludedFromCapture: excludedFromCapture,
-    emoteOptions: emoteOptions,
-    showViewerCount: showViewerCount,
-    showConnectionIndicator: showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
-    chatFontSize: chatFontSize,
-    chatFontWeight: chatFontWeight,
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
+  OverlayLayout withContentOpacity(double value) => _copyWith(
     contentOpacity: value.isFinite
         ? value.clamp(0.0, 1.0)
         : defaultContentOpacity,
-    gifPlayCount: gifPlayCount,
-    messageLifetimeMinutes: messageLifetimeMinutes,
   );
 
-  OverlayLayout withGifPlayCount(int value) => OverlayLayout(
-    excludedFromCapture: excludedFromCapture,
-    emoteOptions: emoteOptions,
-    showViewerCount: showViewerCount,
-    showConnectionIndicator: showConnectionIndicator,
-    newChatterNotifications: newChatterNotifications,
-    newFollowerNotifications: newFollowerNotifications,
-    chatFontSize: chatFontSize,
-    chatFontWeight: chatFontWeight,
-    monitorId: monitorId,
-    left: left,
-    top: top,
-    width: width,
-    height: height,
-    backgroundOpacity: backgroundOpacity,
-    contentOpacity: contentOpacity,
-    messageLifetimeMinutes: messageLifetimeMinutes,
+  OverlayLayout withGifPlayCount(int value) => _copyWith(
     gifPlayCount: value.clamp(
       GifPlayback.unlimitedCount,
       GifPlayback.maximumCount,
@@ -431,24 +283,12 @@ final class OverlayLayout {
     final reference = monitor != null
         ? display!.logicalBounds(monitor)
         : Offset.zero & viewport;
-    return OverlayLayout(
-      monitorId: monitor?.id ?? monitorId,
-      excludedFromCapture: excludedFromCapture,
-      emoteOptions: emoteOptions,
-      showViewerCount: showViewerCount,
-      showConnectionIndicator: showConnectionIndicator,
-      newChatterNotifications: newChatterNotifications,
-      newFollowerNotifications: newFollowerNotifications,
-      chatFontSize: chatFontSize,
-      chatFontWeight: chatFontWeight,
+    return _copyWith(
+      monitorId: monitor?.id,
       left: (clamped.left - reference.left) / reference.width,
       top: (clamped.top - reference.top) / reference.height,
       width: clamped.width / reference.width,
       height: clamped.height / reference.height,
-      backgroundOpacity: backgroundOpacity,
-      contentOpacity: contentOpacity,
-      gifPlayCount: gifPlayCount,
-      messageLifetimeMinutes: messageLifetimeMinutes,
     );
   }
 

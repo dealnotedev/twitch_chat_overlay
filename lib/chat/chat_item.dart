@@ -106,6 +106,7 @@ final class ChatUserMessage extends ChatItem {
     required this.bits,
     required this.reply,
     required this.sourceChannel,
+    this.fromNotice = false,
   });
 
   final String userId;
@@ -117,6 +118,9 @@ final class ChatUserMessage extends ChatItem {
   final int? bits;
   final ChatReply? reply;
   final String? sourceChannel;
+
+  /// Viewer text from a notification has no standalone message to act on.
+  final bool fromNotice;
 
   /// The recipient is already shown in the reply context above the body.
   /// Keep the original fragments for message data and only trim their display.
@@ -157,12 +161,14 @@ final class ChatUserMessage extends ChatItem {
 }
 
 final class ChatNotice extends ChatItem {
-  const ChatNotice({
+  ChatNotice({
     required super.id,
     required super.receivedAt,
     super.isHistorical,
     required this.noticeType,
     required this.systemMessage,
+    this.userId,
+    this.sourceChannel,
     required this.userName,
     required this.color,
     required this.badges,
@@ -171,10 +177,40 @@ final class ChatNotice extends ChatItem {
 
   final String noticeType;
   final String systemMessage;
+  final String? userId;
+  final String? sourceChannel;
   final String? userName;
   final String? color;
   final List<ChatBadge> badges;
   final List<ChatFragment> fragments;
+
+  /// Reuse the same message across refreshes while the system text is hidden.
+  late final ChatUserMessage? viewerMessage = _viewerMessage();
+
+  ChatUserMessage? _viewerMessage() {
+    final hasContent = fragments.any(
+      (fragment) =>
+          fragment is ChatEmoteFragment ||
+          fragment is ChatGifFragment ||
+          fragment.text.trim().isNotEmpty,
+    );
+    if (!hasContent) return null;
+    return ChatUserMessage(
+      id: id,
+      receivedAt: receivedAt,
+      isHistorical: isHistorical,
+      fromNotice: true,
+      userId: userId ?? '',
+      userName: userName ?? '',
+      color: color,
+      badges: badges,
+      fragments: fragments,
+      messageType: 'text',
+      bits: null,
+      reply: null,
+      sourceChannel: sourceChannel,
+    );
+  }
 }
 
 final class ChatSubscriptionRevoked extends ChatItem {

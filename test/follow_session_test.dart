@@ -12,15 +12,9 @@ import 'package:twitch_chat_overlay/twitch/twitch_token.dart';
 
 void main() {
   test(
-    'the switch creates a v2 follow subscription and removes it by ID',
+    'a granted account automatically gets one v2 follow subscription',
     () async {
       final h = await _Harness.start();
-      expect(h.creates, isEmpty);
-      h.follow('disabled');
-      await h.chat('first');
-      expect(h.followers, isEmpty);
-
-      h.session.setNewFollowerNotifications(true);
       await _until(() => h.creates.isNotEmpty);
       final create = h.creates.single;
       expect(create.method, 'POST');
@@ -36,14 +30,12 @@ void main() {
       expect(create.headers['Authorization'], 'Bearer test');
       h.follow('first-follow');
       h.follow('first-follow');
-      await h.chat('second');
+      h.session.retryFollowSubscription();
+      await h.join();
+      await h.chat('still-live');
       expect(h.followers.single.id, 'follow:first-follow');
-
-      h.session.setNewFollowerNotifications(false);
-      h.follow('late');
-      await h.chat('third');
-      expect(h.deletes.single.queryParameters, {'id': 'sub-1'});
-      expect(h.followers.single.id, 'follow:first-follow');
+      expect(h.creates, hasLength(1));
+      expect(h.deletes, isEmpty);
       expect(h.sockets, hasLength(1));
     },
   );
@@ -57,7 +49,7 @@ void main() {
       );
       final h = await _Harness.start(granted: false);
       expect(h.session.state.followIssue, FollowIssue.authorizationRequired);
-      h.session.setNewFollowerNotifications(true);
+      h.session.retryFollowSubscription();
       await h.chat('before');
       expect(h.creates, isEmpty);
       h.auth.granted = true;
@@ -77,8 +69,8 @@ void main() {
     },
   );
 
-  test('an upgrade with the default on keeps legacy chat connected', () async {
-    final h = await _Harness.start(enabled: true, granted: false);
+  test('legacy chat stays connected without follower access', () async {
+    final h = await _Harness.start(granted: false);
     await h.chat('live');
     h.follow('not-authorized');
     await h.chat('still-live');
@@ -90,10 +82,8 @@ void main() {
   });
 
   test('a refreshed token without follower access prevents a retry', () async {
-    final h = await _Harness.start();
-    final pending = h.postGate = Completer<void>();
-    h.postError = 401;
-    h.session.setNewFollowerNotifications(true);
+    final pending = Completer<void>();
+    final h = await _Harness.start(postGate: pending, postError: 401);
     await _until(() => h.creates.isNotEmpty);
     h.auth.granted = false;
     pending.complete();
@@ -105,28 +95,39 @@ void main() {
     expect(h.auth.signedOut, isFalse);
   });
 
-  test('restoring access honors a saved off preference', () async {
-    final h = await _Harness.start(granted: false);
-    h.auth.granted = true;
-    await h.join();
-    await h.chat('live');
-    expect(h.session.state.followIssue, isNull);
-    expect(h.creates, isEmpty);
-  });
+  test(
+    'losing access removes the subscription and ignores late deliveries',
+    () async {
+      final h = await _Harness.start();
+      await _until(() => h.creates.isNotEmpty);
+      h.follow('authorized');
+      await h.chat('before');
+      h.auth.granted = false;
+      await h.join();
+      await _until(() => h.deletes.isNotEmpty);
+      h.session.retryFollowSubscription();
+      h.follow('late');
+      await h.chat('live');
+      expect(h.session.state.followIssue, FollowIssue.authorizationRequired);
+      expect(h.followers.single.id, 'follow:authorized');
+      expect(h.deletes.single.queryParameters, {'id': 'sub-1'});
+      expect(h.creates, hasLength(1));
+    },
+  );
 
-  test('switch changes while creating and deleting converge without duplicate requests', () async {
-    final h = await _Harness.start();
-    final post = h.postGate = Completer<void>();
+  test('grant changes during pending requests never create duplicate subscriptions', () async {
+    final post = Completer<void>();
+    final h = await _Harness.start(postGate: post);
     final delete = h.deleteGate = Completer<void>();
-    h.session.setNewFollowerNotifications(true);
     await _until(() => h.creates.isNotEmpty);
-    h.session.setNewFollowerNotifications(false);
-    h.follow('disabled');
+    h.auth.granted = false;
+    await h.join();
+    h.follow('unauthorized');
     await h.chat('during');
     post.complete();
     await _until(() => h.deletes.isNotEmpty);
-    h.session.setNewFollowerNotifications(true);
-    h.session.setNewFollowerNotifications(true);
+    h.auth.granted = true;
+    await h.join();
     await h.join();
     expect(h.creates, hasLength(1));
     delete.complete();
@@ -140,23 +141,23 @@ void main() {
   });
 
   test(
-    'transient follow failure leaves chat live and toggling retries',
+    'a transient failure leaves chat live and allows one retry at a time',
     () async {
-      final h = await _Harness.start();
-      h.postError = 503;
-      h.session.setNewFollowerNotifications(true);
+      final h = await _Harness.start(postError: 503);
       await _until(
         () => h.session.state.followIssue == FollowIssue.unavailable,
       );
       await h.chat('during');
       h.postError = null;
-      h.session.setNewFollowerNotifications(false);
-      h.session.setNewFollowerNotifications(true);
+      h.session.retryFollowSubscription();
+      h.session.retryFollowSubscription();
       await _until(() => h.creates.length == 2);
       h.follow('retried', id: 'sub-2');
       await h.chat('after');
       expect(h.followers.single.id, 'follow:retried');
       expect(h.session.state.followIssue, isNull);
+      expect(h.creates, hasLength(2));
+      expect(h.deletes, isEmpty);
       expect(h.sockets, hasLength(1));
     },
   );
@@ -164,13 +165,13 @@ void main() {
   test(
     'denial is isolated and a fresh grant can restore notifications',
     () async {
-      final h = await _Harness.start();
-      h.postError = 403;
-      h.session.setNewFollowerNotifications(true);
+      final h = await _Harness.start(postError: 403);
       await _until(
         () => h.session.state.followIssue == FollowIssue.authorizationRequired,
       );
+      h.session.retryFollowSubscription();
       await h.chat('during');
+      expect(h.creates, hasLength(1));
       expect(h.auth.signedOut, isFalse);
       h.postError = null;
       await h.join();
@@ -185,7 +186,7 @@ void main() {
   test(
     'only a required authorization revocation signs the account out',
     () async {
-      final h = await _Harness.start(enabled: true);
+      final h = await _Harness.start();
       await _until(() => h.creates.isNotEmpty);
       h.revoke('channel.follow');
       await _until(
@@ -194,6 +195,7 @@ void main() {
       h.follow('revoked');
       await h.chat('still-connected');
       expect(h.session.state.items.single.id, 'still-connected');
+      expect(h.deletes, isEmpty);
       expect(h.auth.signedOut, isFalse);
       h.revoke('channel.chat.message');
       await _until(() => h.auth.signedOut);
@@ -204,7 +206,7 @@ void main() {
   test(
     'migration inherits the ID and a fresh connection resubscribes once',
     () async {
-      final h = await _Harness.start(enabled: true);
+      final h = await _Harness.start();
       await _until(() => h.creates.isNotEmpty);
       h.frame('session_reconnect', {
         'session': {'reconnect_url': '${h.url}/migration'},
@@ -222,16 +224,15 @@ void main() {
         'follow:migrated',
         'follow:reconnected',
       ]);
+      expect(h.deletes, isEmpty);
     },
   );
 
   test(
     'a late failed request cannot contaminate a replacement session',
     () async {
-      final h = await _Harness.start();
-      final gate = h.postGate = Completer<void>();
-      h.postError = 403;
-      h.session.setNewFollowerNotifications(true);
+      final gate = Completer<void>();
+      final h = await _Harness.start(postGate: gate, postError: 403);
       await _until(() => h.creates.isNotEmpty);
       await h.session.leave();
       h.postGate = null;
@@ -267,11 +268,14 @@ class _Harness {
   Future<void> join() => session.join(broadcasterId: 'owner');
 
   static Future<_Harness> start({
-    bool enabled = false,
     bool granted = true,
+    Completer<void>? postGate,
+    int? postError,
   }) async {
     final h = _Harness();
     h.auth.granted = granted;
+    h.postGate = postGate;
+    h.postError = postError;
     h.server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     h.server.listen((request) async {
       final socket = await WebSocketTransformer.upgrade(request);
@@ -286,7 +290,6 @@ class _Harness {
       h.auth,
       TwitchHelixClient(h.auth, dio: h.dio),
       eventSubUrl: h.url,
-      newFollowerNotifications: enabled,
     );
     addTearDown(() async {
       await h.session.leave();

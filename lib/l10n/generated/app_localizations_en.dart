@@ -59,6 +59,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not check chat participants. Retrying automatically.';
 
   @override
+  String get raidNotificationsLabel => 'Raids';
+
+  @override
+  String get subscriptionNotificationsLabel => 'Subscriptions';
+
+  @override
+  String get channelPointsNotificationsLabel => 'Channel Points rewards';
+
+  @override
+  String get powerUpNotificationsLabel => 'Power-ups';
+
+  @override
   String get newFollowerNotificationsLabel => 'New followers';
 
   @override

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
 import 'package:twitch_chat_overlay/overlay/chat_font_size_control.dart';
 import 'package:twitch_chat_overlay/overlay/capture_exclusion_control.dart';
@@ -245,10 +246,7 @@ class _OverlaySettingsPanelState extends State<OverlaySettingsPanel> {
                               _SettingsSection(
                                 title: l10n.settingsNotifications,
                                 icon: Icons.notifications_outlined,
-                                children: [
-                                  _chatterNotifications(l10n),
-                                  _followerNotifications(l10n),
-                                ],
+                                children: _notifications(l10n),
                               ),
                               const SizedBox(height: 14),
                               _SettingsSection(
@@ -348,6 +346,42 @@ class _OverlaySettingsPanelState extends State<OverlaySettingsPanel> {
         );
       },
     );
+  }
+
+  List<Widget> _notifications(AppLocalizations l10n) {
+    final settings = widget.layout.notificationSettings;
+    void save(ChatNotificationSettings value) =>
+        _changeAndSave(widget.layout.withNotificationSettings(value));
+
+    return [
+      _chatterNotifications(l10n),
+      NotificationControl(
+        switchKey: const ValueKey('raid-notifications-switch'),
+        label: l10n.raidNotificationsLabel,
+        value: settings.raids,
+        onChanged: (value) => save(settings.copyWith(raids: value)),
+      ),
+      NotificationControl(
+        switchKey: const ValueKey('subscription-notifications-switch'),
+        label: l10n.subscriptionNotificationsLabel,
+        value: settings.subscriptions,
+        onChanged: (value) => save(settings.copyWith(subscriptions: value)),
+      ),
+      NotificationControl(
+        switchKey: const ValueKey('channel-points-notifications-switch'),
+        label: l10n.channelPointsNotificationsLabel,
+        value: settings.channelPointsRewards,
+        onChanged: (value) =>
+            save(settings.copyWith(channelPointsRewards: value)),
+      ),
+      NotificationControl(
+        switchKey: const ValueKey('power-up-notifications-switch'),
+        label: l10n.powerUpNotificationsLabel,
+        value: settings.powerUps,
+        onChanged: (value) => save(settings.copyWith(powerUps: value)),
+      ),
+      _followerNotifications(l10n),
+    ];
   }
 
   Widget _chatterNotifications(AppLocalizations l10n) {

@@ -177,6 +177,8 @@ final class TwitchChatEventMapper {
         receivedAt: receivedAt,
         noticeType: type,
         systemMessage: systemMessage,
+        userId: _requiredString(event, 'chatter_user_id'),
+        sourceChannel: _requiredString(event, 'source_broadcaster_user_name'),
         userName: event['chatter_user_name'] as String?,
         color: event['color'] as String?,
         badges: _eventBadges(event),

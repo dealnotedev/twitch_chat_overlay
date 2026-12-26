@@ -126,13 +126,18 @@ ChatMutation? parseRecentMessage(String raw, {required String channelLogin}) {
   final fragments = _fragments(body, tags['emotes']);
   final name = tags['display-name'] ?? tags['login'] ?? login;
   if (command == 'USERNOTICE') {
+    final type = tags['msg-id'] ?? 'notice';
     return AddChatItem(
       ChatNotice(
         id: id,
         receivedAt: receivedAt,
         isHistorical: true,
-        noticeType: tags['msg-id'] ?? 'notice',
+        noticeType: type == 'sharedchatnotice'
+            ? tags['source-msg-id'] ?? type
+            : type,
         systemMessage: tags['system-msg'] ?? '',
+        userId: tags['user-id'],
+        sourceChannel: tags['source-room-name'],
         userName: name,
         color: tags['color'],
         badges: badges,

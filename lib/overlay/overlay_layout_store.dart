@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:twitch_chat_overlay/overlay/overlay_layout.dart';
+import 'package:twitch_chat_overlay/chat/notification_settings.dart';
 import 'package:twitch_chat_overlay/emotes/emote_options.dart';
+import 'package:twitch_chat_overlay/overlay/overlay_layout.dart';
 
 abstract interface class OverlayLayoutStore {
   Future<OverlayLayout> load();
@@ -24,6 +25,11 @@ final class SharedPreferencesOverlayLayoutStore implements OverlayLayoutStore {
   static const String _lifetimeKey = 'overlay.messages.lifetimeMinutes';
   static const String _viewerCountKey = 'overlay.components.viewerCount';
   static const String _newChatterKey = 'overlay.notifications.newChatters';
+  static const String _raidsKey = 'overlay.notifications.raids';
+  static const String _subscriptionsKey = 'overlay.notifications.subscriptions';
+  static const String _channelPointsKey =
+      'overlay.notifications.channelPointsRewards';
+  static const String _powerUpsKey = 'overlay.notifications.powerUps';
   static const String _newFollowerKey = 'overlay.notifications.newFollowers';
   static const String _connectionIndicatorKey =
       'overlay.components.connectionIndicator';
@@ -38,10 +44,14 @@ final class SharedPreferencesOverlayLayoutStore implements OverlayLayoutStore {
       betterTtv: preferences.getBool(_betterTtvKey) ?? false,
     );
     final showViewerCount = preferences.getBool(_viewerCountKey) ?? true;
-    final newChatterNotifications =
-        preferences.getBool(_newChatterKey) ?? false;
-    final newFollowerNotifications =
-        preferences.getBool(_newFollowerKey) ?? true;
+    final notificationSettings = const ChatNotificationSettings().copyWith(
+      newChatters: preferences.getBool(_newChatterKey),
+      raids: preferences.getBool(_raidsKey),
+      subscriptions: preferences.getBool(_subscriptionsKey),
+      channelPointsRewards: preferences.getBool(_channelPointsKey),
+      powerUps: preferences.getBool(_powerUpsKey),
+      newFollowers: preferences.getBool(_newFollowerKey),
+    );
     final showConnectionIndicator =
         preferences.getBool(_connectionIndicatorKey) ?? true;
     final fontWeight =
@@ -68,38 +78,25 @@ final class SharedPreferencesOverlayLayoutStore implements OverlayLayoutStore {
         ? storedOpacity.clamp(0.0, 1.0)
         : OverlayLayout.defaultBackgroundOpacity;
 
-    if (left == null || top == null || width == null || height == null) {
-      return const OverlayLayout.defaults()
-          .withExcludedFromCapture(excludedFromCapture)
-          .withEmoteOptions(emoteOptions)
-          .withNewChatterNotifications(newChatterNotifications)
-          .withNewFollowerNotifications(newFollowerNotifications)
-          .withVisibleComponents(
-            showViewerCount: showViewerCount,
-            showConnectionIndicator: showConnectionIndicator,
-          )
-          .withChatFontWeight(fontWeight)
-          .withChatFontSize(fontSize)
-          .withContentOpacity(contentOpacity)
-          .withBackgroundOpacity(opacity)
-          .withMessageLifetimeMinutes(lifetime)
-          .withGifPlayCount(gifPlayCount);
-    }
-
-    return OverlayLayout(
-          monitorId: preferences.getString(_monitorKey),
-          excludedFromCapture: excludedFromCapture,
-          emoteOptions: emoteOptions,
-          newChatterNotifications: newChatterNotifications,
-          newFollowerNotifications: newFollowerNotifications,
-          left: left,
-          top: top,
-          width: width,
-          height: height,
-          backgroundOpacity: opacity,
+    final layout =
+        left == null || top == null || width == null || height == null
+        ? const OverlayLayout.defaults()
+        : OverlayLayout(
+            monitorId: preferences.getString(_monitorKey),
+            left: left,
+            top: top,
+            width: width,
+            height: height,
+          );
+    return layout
+        .withExcludedFromCapture(excludedFromCapture)
+        .withEmoteOptions(emoteOptions)
+        .withNotificationSettings(notificationSettings)
+        .withVisibleComponents(
           showViewerCount: showViewerCount,
           showConnectionIndicator: showConnectionIndicator,
         )
+        .withBackgroundOpacity(opacity)
         .withChatFontWeight(fontWeight)
         .withChatFontSize(fontSize)
         .withContentOpacity(contentOpacity)
@@ -110,13 +107,21 @@ final class SharedPreferencesOverlayLayoutStore implements OverlayLayoutStore {
   @override
   Future<void> save(OverlayLayout layout) async {
     final preferences = await SharedPreferences.getInstance();
+    final notifications = layout.notificationSettings;
     await Future.wait<void>([
       preferences.setBool(_captureExclusionKey, layout.excludedFromCapture),
       preferences.setBool(_sevenTvKey, layout.emoteOptions.sevenTv),
       preferences.setBool(_betterTtvKey, layout.emoteOptions.betterTtv),
       preferences.setBool(_viewerCountKey, layout.showViewerCount),
-      preferences.setBool(_newChatterKey, layout.newChatterNotifications),
-      preferences.setBool(_newFollowerKey, layout.newFollowerNotifications),
+      preferences.setBool(_newChatterKey, notifications.newChatters),
+      preferences.setBool(_raidsKey, notifications.raids),
+      preferences.setBool(_subscriptionsKey, notifications.subscriptions),
+      preferences.setBool(
+        _channelPointsKey,
+        notifications.channelPointsRewards,
+      ),
+      preferences.setBool(_powerUpsKey, notifications.powerUps),
+      preferences.setBool(_newFollowerKey, notifications.newFollowers),
       preferences.setBool(
         _connectionIndicatorKey,
         layout.showConnectionIndicator,
