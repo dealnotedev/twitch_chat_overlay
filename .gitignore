@@ -34,6 +34,9 @@ migrate_working_dir/
 /updater/build/
 /coverage/
 
+# Local credentials
+/lib/secrets.dart
+
 # Symbolication related
 app.*.symbols
 
