@@ -20,6 +20,8 @@ final class TwitchChatEventMapper {
         return _message(event, receivedAt);
       case 'channel.bits.use':
         return _powerUp(event, receivedAt, metadata);
+      case 'channel.follow':
+        return _follow(event, receivedAt, metadata);
       case 'channel.chat.notification':
         return _notice(event, receivedAt);
       case 'channel.channel_points_custom_reward_redemption.add':
@@ -69,6 +71,27 @@ final class TwitchChatEventMapper {
               )
             : null,
         sourceChannel: event['source_broadcaster_user_name'] as String?,
+      ),
+    );
+  }
+
+  AddChatItem? _follow(
+    Map<String, Object?> event,
+    DateTime receivedAt,
+    Map<String, Object?> metadata,
+  ) {
+    final id = _requiredString(metadata, 'message_id');
+    final userId = _requiredString(event, 'user_id');
+    final userName = _requiredString(event, 'user_name');
+    if (id == null || userId == null || userName == null) return null;
+    return AddChatItem(
+      ChatFollow(
+        id: 'follow:$id',
+        receivedAt:
+            DateTime.tryParse(_requiredString(event, 'followed_at') ?? '') ??
+            receivedAt,
+        userId: userId,
+        userName: userName,
       ),
     );
   }

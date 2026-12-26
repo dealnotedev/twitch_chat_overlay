@@ -7,6 +7,8 @@ import 'package:open_url/open_url.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_token.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_token_store.dart';
 
+const String followerScope = 'moderator:read:followers';
+
 enum TwitchAuthStatus { loading, signedOut, authorizing, signedIn, failure }
 
 enum TwitchAuthFailure {
@@ -89,6 +91,7 @@ final class TwitchAuthClient implements TwitchAuth {
     'user:read:emotes',
     'moderator:manage:chat_messages',
     'moderator:read:chatters',
+    followerScope,
   ];
 
   final TwitchTokenStore _tokenStore;
@@ -177,10 +180,16 @@ final class TwitchAuthClient implements TwitchAuth {
     }
     if (!identical(_deviceAuthorization, attempt)) return;
 
+    // Reconnecting for optional permissions must not discard a working grant.
+    final previous = _state.token;
     final generation = ++_sessionGeneration;
     _validationTimer?.cancel();
     _refreshInFlight = null;
-    _emit(const TwitchAuthState(status: TwitchAuthStatus.authorizing));
+    final authorizing = TwitchAuthState(
+      status: TwitchAuthStatus.authorizing,
+      token: previous,
+    );
+    _emit(authorizing);
 
     try {
       final challenge = await attempt.requestCode();
@@ -188,6 +197,7 @@ final class TwitchAuthClient implements TwitchAuth {
       _emit(
         TwitchAuthState(
           status: TwitchAuthStatus.authorizing,
+          token: previous,
           devicePrompt: challenge.prompt,
         ),
       );
@@ -204,17 +214,26 @@ final class TwitchAuthClient implements TwitchAuth {
 
       // Once the grant is confirmed, finish writing it before accepting cancellation.
       _deviceAuthorization = null;
-      _emit(const TwitchAuthState(status: TwitchAuthStatus.authorizing));
+      _emit(authorizing);
       try {
         await _saveToken(token, generation);
       } catch (_) {
-        if (generation == _sessionGeneration) _showStorageFailure();
+        if (generation != _sessionGeneration) return;
+        if (previous != null) {
+          _activate(previous);
+        } else {
+          _showStorageFailure();
+        }
         return;
       }
       _checkSession(generation);
       _activate(token);
     } catch (error) {
       if (generation != _sessionGeneration) return;
+      if (previous != null) {
+        await cancelSignIn();
+        return;
+      }
       _emit(
         TwitchAuthState(
           status: TwitchAuthStatus.failure,
@@ -243,7 +262,15 @@ final class TwitchAuthClient implements TwitchAuth {
 
   @override
   Future<void> cancelSignIn() async {
-    if (_deviceAuthorization != null) await initialize();
+    if (_deviceAuthorization == null) return;
+    final previous = _state.token;
+    if (previous == null || _mustValidate || previous.needsRefresh) {
+      await initialize();
+      return;
+    }
+    _cancelDeviceAuthorization();
+    _sessionGeneration++;
+    _activate(previous);
   }
 
   @override
@@ -252,6 +279,15 @@ final class TwitchAuthClient implements TwitchAuth {
   @override
   Future<TwitchToken> validToken({String? rejectedAccessToken}) async {
     final token = _state.token;
+    // Keep background chat requests working during the device prompt. Avoid
+    // racing the new grant with a refresh of the previous credentials.
+    if (_state.status == TwitchAuthStatus.authorizing &&
+        token != null &&
+        !_mustValidate &&
+        !token.needsRefresh &&
+        rejectedAccessToken != token.accessToken) {
+      return token;
+    }
     if (_state.status != TwitchAuthStatus.signedIn || token == null) {
       throw StateError('Twitch account is not connected');
     }

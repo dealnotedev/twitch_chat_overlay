@@ -176,12 +176,6 @@ abstract class AppLocalizations {
   /// **'New users in chat'**
   String get newChatterNotificationsLabel;
 
-  /// No description provided for @newChatterNotificationsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Get notified when new users appear in chat.'**
-  String get newChatterNotificationsDescription;
-
   /// No description provided for @newChatterAuthorizationRequired.
   ///
   /// In en, this message translates to:
@@ -193,6 +187,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not check chat participants. Retrying automatically.'**
   String get newChatterUnavailable;
+
+  /// No description provided for @newFollowerNotificationsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'New followers'**
+  String get newFollowerNotificationsLabel;
+
+  /// No description provided for @newFollowerAuthorizationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect Twitch to enable follower notifications.'**
+  String get newFollowerAuthorizationRequired;
+
+  /// No description provided for @newFollowerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Follower notifications are unavailable. Turn this setting off and back on to retry.'**
+  String get newFollowerUnavailable;
+
+  /// No description provided for @newFollowerArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'{user} followed the channel'**
+  String newFollowerArrived(String user);
 
   /// No description provided for @reconnectTwitch.
   ///
@@ -217,12 +235,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Visible in read mode'**
   String get settingsReadMode;
-
-  /// No description provided for @nonInteractiveComponents.
-  ///
-  /// In en, this message translates to:
-  /// **'Components in non-interactive mode'**
-  String get nonInteractiveComponents;
 
   /// No description provided for @viewerCountComponent.
   ///

@@ -26,6 +26,18 @@ final class ChatChatterArrival extends ChatItem {
   final String userName;
 }
 
+final class ChatFollow extends ChatItem {
+  const ChatFollow({
+    required super.id,
+    required super.receivedAt,
+    required this.userId,
+    required this.userName,
+  });
+
+  final String userId;
+  final String userName;
+}
+
 final class ChatPowerUp extends ChatItem {
   const ChatPowerUp({
     required super.id,

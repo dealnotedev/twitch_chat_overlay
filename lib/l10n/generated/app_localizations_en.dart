@@ -51,16 +51,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newChatterNotificationsLabel => 'New users in chat';
 
   @override
-  String get newChatterNotificationsDescription =>
-      'Get notified when new users appear in chat.';
-
-  @override
   String get newChatterAuthorizationRequired =>
       'Reconnect Twitch to allow reading the chat participant list.';
 
   @override
   String get newChatterUnavailable =>
       'Could not check chat participants. Retrying automatically.';
+
+  @override
+  String get newFollowerNotificationsLabel => 'New followers';
+
+  @override
+  String get newFollowerAuthorizationRequired =>
+      'Reconnect Twitch to enable follower notifications.';
+
+  @override
+  String get newFollowerUnavailable =>
+      'Follower notifications are unavailable. Turn this setting off and back on to retry.';
+
+  @override
+  String newFollowerArrived(String user) {
+    return '$user followed the channel';
+  }
 
   @override
   String get reconnectTwitch => 'Reconnect Twitch';
@@ -75,9 +87,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsReadMode => 'Visible in read mode';
-
-  @override
-  String get nonInteractiveComponents => 'Components in non-interactive mode';
 
   @override
   String get viewerCountComponent => 'Viewer count';

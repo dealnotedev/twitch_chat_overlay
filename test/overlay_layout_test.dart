@@ -11,29 +11,63 @@ void main() {
 
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('new chatter notifications default off and persist through every layout change', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = SharedPreferencesOverlayLayoutStore();
-    expect((await store.load()).newChatterNotifications, isFalse);
-    final layout = const OverlayLayout.defaults()
-        .withNewChatterNotifications(true)
-        .withEmoteOptions(const ThirdPartyEmoteOptions(sevenTv: true))
-        .withExcludedFromCapture(true)
-        .withVisibleComponents(showViewerCount: false)
-        .withChatFontWeight(800)
-        .withChatFontSize(18)
-        .withContentOpacity(.35)
-        .withBackgroundOpacity(.2)
-        .withMessageLifetimeMinutes(5)
-        .withGifPlayCount(3)
-        .moveBy(const Offset(20, 20), viewport)
-        .resizeBy(ResizeHandle.bottomRight, const Offset(20, 20), viewport);
-    expect(layout.newChatterNotifications, isTrue);
-    await store.save(layout);
-    expect((await store.load()).newChatterNotifications, isTrue);
-    await store.save(layout.withNewChatterNotifications(false));
-    expect((await store.load()).newChatterNotifications, isFalse);
-  });
+  test(
+    'follower notifications default on for new and existing layouts',
+    () async {
+      final store = SharedPreferencesOverlayLayoutStore();
+      for (final values in [
+        <String, Object>{},
+        <String, Object>{
+          'overlay.layout.left': .1,
+          'overlay.layout.top': .1,
+          'overlay.layout.width': .4,
+          'overlay.layout.height': .7,
+        },
+      ]) {
+        SharedPreferences.setMockInitialValues(values);
+        expect((await store.load()).newFollowerNotifications, isTrue);
+        SharedPreferences.setMockInitialValues({
+          ...values,
+          'overlay.notifications.newFollowers': false,
+        });
+        expect((await store.load()).newFollowerNotifications, isFalse);
+      }
+    },
+  );
+
+  test(
+    'notification preferences persist independently through layout changes',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = SharedPreferencesOverlayLayoutStore();
+      expect((await store.load()).newChatterNotifications, isFalse);
+      final layout = const OverlayLayout.defaults()
+          .withNewFollowerNotifications(false)
+          .withNewChatterNotifications(true)
+          .withEmoteOptions(const ThirdPartyEmoteOptions(sevenTv: true))
+          .withExcludedFromCapture(true)
+          .withVisibleComponents(showViewerCount: false)
+          .withChatFontWeight(800)
+          .withChatFontSize(18)
+          .withContentOpacity(.35)
+          .withBackgroundOpacity(.2)
+          .withMessageLifetimeMinutes(5)
+          .withGifPlayCount(3)
+          .moveBy(const Offset(20, 20), viewport)
+          .resizeBy(ResizeHandle.bottomRight, const Offset(20, 20), viewport);
+      expect(layout.newChatterNotifications, isTrue);
+      expect(layout.newFollowerNotifications, isFalse);
+      await store.save(layout);
+      final restored = await store.load();
+      expect(restored.newChatterNotifications, isTrue);
+      expect(restored.newFollowerNotifications, isFalse);
+      final enabled = restored.withNewFollowerNotifications(true);
+      expect(enabled.newChatterNotifications, isTrue);
+      await store.save(enabled.withNewChatterNotifications(false));
+      expect((await store.load()).newChatterNotifications, isFalse);
+      expect((await store.load()).newFollowerNotifications, isTrue);
+    },
+  );
 
   test('capture exclusion defaults off for new and existing layouts', () async {
     final store = SharedPreferencesOverlayLayoutStore();

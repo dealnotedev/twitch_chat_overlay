@@ -164,6 +164,54 @@ class ChatterArrivalCard extends StatelessWidget {
   );
 }
 
+class FollowCard extends StatelessWidget {
+  const FollowCard({required this.follow, this.userColor, super.key});
+
+  final ChatFollow follow;
+  final Color? userColor;
+
+  @override
+  Widget build(BuildContext context) {
+    const accent = Color(0xFFFF83BC);
+    // Keep the highlighted name in the position chosen by the translation.
+    const placeholder = '\uFFFC';
+    final parts = AppLocalizations.of(context)
+        .newFollowerArrived(placeholder)
+        .split(placeholder);
+    return _EventCard(
+      accent: accent,
+      imageUrl: null,
+      imageLabel: follow.userName,
+      children: [
+        Text.rich(
+          TextSpan(
+            children: [
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Icon(
+                  Icons.favorite,
+                  color: accent,
+                  shadows: chatTextShadows,
+                  size: MediaQuery.textScalerOf(context).scale(14),
+                ),
+              ),
+              TextSpan(text: '\u00a0${parts.first}'),
+              TextSpan(
+                text: follow.userName,
+                style: _titleStyle(context)
+                    .copyWith(color: userColor ?? Colors.white),
+              ),
+              TextSpan(text: parts.last),
+            ],
+          ),
+          style: ChatFontWeight.readableStyleOf(context)
+              .copyWith(fontSize: 13.5, height: 1.32),
+        ),
+      ],
+    );
+  }
+}
+
 TextStyle _titleStyle(BuildContext context) => TextStyle(
   fontSize: 13.5,
   fontWeight: ChatFontWeight.resolve(context, FontWeight.w700),

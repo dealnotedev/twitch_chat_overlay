@@ -117,6 +117,27 @@ ignores its late response. Offline channels show a localized **Offline** label,
 and unavailable counts show a dash. Polling stops and pending viewer requests
 are cancelled on sign-out.
 
+## New followers
+
+**Notifications → New followers** shows a local heart card when someone
+follows the signed-in broadcaster. The name uses the viewer's last known chat
+color or white. Cards follow the chat font and **Message lifetime** settings.
+The overlay never posts a message to Twitch or imports past follows.
+
+The switch defaults to on for accounts with `moderator:read:followers`.
+Existing sessions keep working without this permission. The switch appears
+off and locked until the user selects **Reconnect Twitch** and grants access.
+The overlay preserves the saved preference while access is missing. Cancelling
+or declining a reconnect keeps the previous session if it is still valid.
+
+When enabled and authorized, the overlay subscribes to
+[`channel.follow` version 2](https://dev.twitch.tv/docs/eventsub/reference/channel#channel-follow)
+on the chat WebSocket. Disabling the switch immediately stops new cards and
+removes the subscription by ID. Existing cards remain in the timeline.
+Server migrations inherit the subscription. A new connection recreates it
+when needed. Duplicate deliveries are ignored. A failed follow subscription
+leaves chat connected and shows a message under the switch.
+
 ## New users in chat
 
 The optional **Notifications → New users in chat** setting is off by default. It

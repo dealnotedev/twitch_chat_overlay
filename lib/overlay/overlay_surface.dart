@@ -180,25 +180,7 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
                 if (state.settingsOpen && state.host.interactive)
                   Positioned.fromRect(
                     rect: OverlaySettingsPanel.placeBeside(rect, viewport),
-                    child: ObservableBuilder<NewChatterIssue?>(
-                      source: _viewModel.newChatterIssue,
-                      builder: (context, issue, _) => OverlaySettingsPanel(
-                        key: const ValueKey('overlay-settings-panel'),
-                        layout: state.layout,
-                        onChanged: _viewModel.updateLayout,
-                        onChangeEnd: _viewModel.saveLayout,
-                        onClose: _viewModel.closeSettings,
-                        newChatterIssue: issue,
-                        onReconnectTwitch: () => unawaited(_viewModel.signIn()),
-                        onCaptureExclusionChanged: (value) =>
-                            unawaited(_viewModel.changeCaptureExclusion(value)),
-                        changingCaptureExclusion:
-                            state.captureExclusionProcess.isActive,
-                        captureExclusionFailed:
-                            state.captureExclusionProcess.error ==
-                            OverlayFailure.captureExclusion,
-                      ),
-                    ),
+                    child: _buildSettings(state),
                   ),
               ],
             );
@@ -207,6 +189,35 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
       ),
     );
   }
+
+  Widget _buildSettings(OverlayFrameState state) =>
+      ObservableBuilder<NewChatterIssue?>(
+        source: _viewModel.newChatterIssue,
+        builder: (context, chatterIssue, _) => ObservableBuilder<bool>(
+          source: _viewModel.hasFollowerAccess,
+          builder: (context, hasAccess, _) => ObservableBuilder<FollowIssue?>(
+            source: hasAccess
+                ? _viewModel.followIssue
+                : const Observable.value(FollowIssue.authorizationRequired),
+            builder: (context, followIssue, _) => OverlaySettingsPanel(
+              key: const ValueKey('overlay-settings-panel'),
+              layout: state.layout,
+              onChanged: _viewModel.updateLayout,
+              onChangeEnd: _viewModel.saveLayout,
+              onClose: _viewModel.closeSettings,
+              newChatterIssue: chatterIssue,
+              followIssue: followIssue,
+              onReconnectTwitch: () => unawaited(_viewModel.signIn()),
+              onCaptureExclusionChanged: (value) =>
+                  unawaited(_viewModel.changeCaptureExclusion(value)),
+              changingCaptureExclusion: state.captureExclusionProcess.isActive,
+              captureExclusionFailed:
+                  state.captureExclusionProcess.error ==
+                  OverlayFailure.captureExclusion,
+            ),
+          ),
+        ),
+      );
 
   KeyEventResult _handleSettingsKey(KeyEvent event) {
     if (_viewModel.frame.current.settingsOpen &&

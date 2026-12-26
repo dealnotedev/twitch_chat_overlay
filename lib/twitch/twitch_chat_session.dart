@@ -21,9 +21,12 @@ import 'package:twitch_chat_overlay/twitch/twitch_chatter_monitor.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chatters.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_rewards.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_recent_messages.dart';
+import 'package:twitch_chat_overlay/twitch/twitch_token.dart';
 import 'package:web_socket_channel/io.dart';
 
 enum ChatConnectionStatus { idle, connecting, connected, reconnecting, failure }
+
+enum FollowIssue { authorizationRequired, unavailable }
 
 final class ChatState {
   const ChatState({
@@ -37,6 +40,7 @@ final class ChatState {
     this.rewards = const {},
     this.rewardSubscriptionFailed = false,
     this.newChatterIssue,
+    this.followIssue,
     this.emoteCatalog = const EmoteCatalog.empty(),
     this.emoteOptions = const ThirdPartyEmoteOptions(),
   });
@@ -48,6 +52,7 @@ final class ChatState {
       rewards = const {},
       rewardSubscriptionFailed = false,
       newChatterIssue = null,
+      followIssue = null,
       emoteCatalog = const EmoteCatalog.empty(),
       emoteOptions = const ThirdPartyEmoteOptions(),
       broadcasterId = null,
@@ -65,6 +70,7 @@ final class ChatState {
   final Map<String, TwitchRewardAppearance> rewards;
   final bool rewardSubscriptionFailed;
   final NewChatterIssue? newChatterIssue;
+  final FollowIssue? followIssue;
   final EmoteCatalog emoteCatalog;
   final ThirdPartyEmoteOptions emoteOptions;
 }
@@ -80,6 +86,7 @@ abstract interface class TwitchChatSession {
   Future<List<ChatEmote>> loadEmotes({bool refresh = false});
   void setEmoteOptions(ThirdPartyEmoteOptions options);
   void setNewChatterNotifications(bool enabled);
+  void setNewFollowerNotifications(bool enabled);
   Future<SendChatResult> send(String message, {String? replyTo});
   Future<void> deleteMessage(String messageId);
 }
@@ -93,6 +100,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
     this.thirdPartyEmotes,
     this._emoteOptions = const ThirdPartyEmoteOptions(),
     bool newChatterNotifications = false,
+    this._newFollowerNotifications = false,
   }) {
     _chatterMonitor = TwitchChatterMonitor(
       auth: _auth,
@@ -139,6 +147,9 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
   final TwitchChatEventMapper _mapper = const TwitchChatEventMapper();
   late final TwitchChatterMonitor _chatterMonitor;
   NewChatterIssue? _newChatterIssue;
+  bool _newFollowerNotifications;
+  FollowIssue? _followIssue;
+  _FollowSubscription? _follows;
   final ChatTimeline _timeline = ChatTimeline();
   final Queue<String> _messageIdOrder = Queue();
   final Set<String> _messageIds = {};
@@ -183,7 +194,10 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
         _state.status != ChatConnectionStatus.idle &&
         _state.status != ChatConnectionStatus.failure) {
       // A fresh sign-in can grant optional scopes while chat stays connected.
-      await _chatterMonitor.refresh();
+      await Future.wait([
+        _chatterMonitor.refresh(),
+        _refreshFollowPermission(),
+      ]);
       return;
     }
 
@@ -217,6 +231,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
     _broadcasterId = null;
     _chatterMonitor.stop();
     _newChatterIssue = null;
+    _followIssue = null;
     _emoteCatalog = const EmoteCatalog.empty();
     _emoteTimer?.cancel();
     _emoteTimer = null;
@@ -281,6 +296,14 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
   @override
   void setNewChatterNotifications(bool enabled) =>
       _chatterMonitor.setEnabled(enabled);
+
+  @override
+  void setNewFollowerNotifications(bool enabled) {
+    if (_newFollowerNotifications == enabled) return;
+    _newFollowerNotifications = enabled;
+    if (_followIssue == FollowIssue.unavailable) _setFollowIssue(null);
+    unawaited(_syncFollows());
+  }
 
   Future<EmoteCatalog> _loadThirdPartyEmotes({bool refresh = false}) async {
     final source = thirdPartyEmotes;
@@ -497,6 +520,10 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
       case 'notification':
         _recordChatterActivity(envelope);
         final mutation = _mapper.map(envelope);
+        if (mutation case AddChatItem(item: ChatFollow())) {
+          final subscription = _map(_map(envelope['payload'])['subscription']);
+          if (!_wantsFollows || !_matchesFollow(subscription)) return;
+        }
         if (mutation != null && _applyMutation(mutation)) {
           unawaited(_loadBadges(''));
           if (_broadcasterId case final channel?) {
@@ -530,6 +557,17 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
         final subscription = _map(_map(envelope['payload'])['subscription']);
         final type = subscription['type'] as String? ?? 'unknown';
         final status = subscription['status'] as String? ?? 'revoked';
+        if (type == TwitchHelixClient.followSubscriptionType) {
+          if (!_matchesFollow(subscription)) return;
+          // Losing only the optional follow permission leaves chat connected.
+          _follows = _FollowSubscription();
+          if (status == 'authorization_revoked') {
+            _setFollowIssue(FollowIssue.authorizationRequired);
+          } else if (_newFollowerNotifications) {
+            _setFollowIssue(FollowIssue.unavailable);
+          }
+          return;
+        }
         _applyMutation(
           AddChatItem(
             ChatSubscriptionRevoked(
@@ -603,6 +641,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
       await (() async {
         final token = await _auth.validToken();
         if (socket != _active || socket.closed) return;
+        _updateFollowPermission(token);
         await _helix.createChatSubscriptions(
           sessionId: sessionId,
           broadcasterId: broadcasterId,
@@ -615,6 +654,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
         );
       })().timeout(_subscriptionTimeout);
       if (socket == _active) {
+        _follows = _FollowSubscription();
         _markConnected();
         unawaited(_loadHistory());
         unawaited(_subscribeRewards(socket, broadcasterId, sessionId));
@@ -630,6 +670,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
     _retryTimer = null;
     _retryAttempt = 0;
     _emit(ChatConnectionStatus.connected);
+    unawaited(_syncFollows());
     if (recovered) unawaited(_refreshViewerCount(refresh: true));
   }
 
@@ -649,6 +690,92 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
       _scheduleReconnect(error);
     } else {
       _emit(ChatConnectionStatus.reconnecting, error: error.toString());
+    }
+  }
+
+  bool get _wantsFollows => _newFollowerNotifications && _followIssue == null;
+
+  bool _matchesFollow(Map<String, Object?> subscription) {
+    final follows = _follows;
+    if (follows == null) return false;
+    // EventSub can start delivering before the POST response arrives.
+    if (follows.id == null) return follows.syncing;
+    return subscription['id'] == null || subscription['id'] == follows.id;
+  }
+
+  void _setFollowIssue(FollowIssue? issue) {
+    if (_followIssue == issue) return;
+    _followIssue = issue;
+    _emit(_state.status, error: _state.error);
+  }
+
+  void _updateFollowPermission(TwitchToken token) {
+    final granted =
+        token.userId == _broadcasterId && token.scopes.contains(followerScope);
+    _setFollowIssue(granted ? null : FollowIssue.authorizationRequired);
+  }
+
+  Future<void> _refreshFollowPermission() async {
+    final generation = _generation;
+    try {
+      final token = await _auth.validToken();
+      if (generation != _generation) return;
+      _updateFollowPermission(token);
+      unawaited(_syncFollows());
+    } catch (_) {
+      // The normal connection path handles an invalid or unavailable token.
+      // A failure to validate it doesn't establish that a scope is missing.
+    }
+  }
+
+  Future<void> _syncFollows() async {
+    final follows = _follows;
+    final broadcasterId = _broadcasterId;
+    if (follows == null || follows.syncing || broadcasterId == null) return;
+    follows.syncing = true;
+    try {
+      // Serialize changes and check the latest switch value after each request.
+      // In particular a late POST after disabling must be followed by DELETE.
+      while (follows == _follows &&
+          _state.status == ChatConnectionStatus.connected) {
+        final id = follows.id;
+        if (_wantsFollows == (id != null)) return;
+        final sessionId = _active?.sessionId;
+        if (sessionId == null) return;
+        try {
+          if (id == null) {
+            follows.id = await _helix.createFollowSubscription(
+              sessionId: sessionId,
+              broadcasterId: broadcasterId,
+            );
+          } else {
+            await _helix.deleteFollowSubscription(
+              subscriptionId: id,
+              broadcasterId: broadcasterId,
+            );
+            follows.id = null;
+          }
+        } catch (error) {
+          // On a failed DELETE retain the ID. Delivery is already suppressed
+          // locally and enabling again must not create a duplicate.
+          if (follows != _follows || id != null || !_wantsFollows) return;
+          if (sessionId != _active?.sessionId) continue;
+          final status = error is DioException
+              ? error.response?.statusCode
+              : null;
+          final forbidden =
+              error is TwitchChatActionException &&
+              error.failure == TwitchChatActionFailure.forbidden;
+          _setFollowIssue(
+            forbidden || status == 401 || status == 403
+                ? FollowIssue.authorizationRequired
+                : FollowIssue.unavailable,
+          );
+          return;
+        }
+      }
+    } finally {
+      follows.syncing = false;
     }
   }
 
@@ -768,6 +895,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
   }
 
   Future<void> _closeConnections() async {
+    _follows = null;
     _connecting?.cancel();
     _connecting = null;
     final active = _active;
@@ -786,6 +914,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
   }
 
   void _scheduleReconnect(Object error) {
+    _follows = null;
     if (_broadcasterId == null ||
         _retryTimer != null ||
         _state.status == ChatConnectionStatus.failure) {
@@ -884,6 +1013,7 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
       rewards: _rewards,
       rewardSubscriptionFailed: _rewardSubscriptionFailed,
       newChatterIssue: _newChatterIssue,
+      followIssue: _followIssue,
       emoteCatalog: _emoteCatalog,
       emoteOptions: _emoteOptions,
     );
@@ -895,6 +1025,13 @@ final class EventSubTwitchChatSession implements TwitchChatSession {
     if (value is Map) return value.cast<String, Object?>();
     return const {};
   }
+}
+
+// A server-requested WebSocket migration inherits both the subscription and
+// pending work. A fresh connection gets an independent subscription.
+final class _FollowSubscription {
+  String? id;
+  bool syncing = false;
 }
 
 final class _EventSubConnectAttempt {

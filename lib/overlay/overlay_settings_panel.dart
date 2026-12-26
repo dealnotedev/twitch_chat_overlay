@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
 import 'package:twitch_chat_overlay/overlay/chat_font_size_control.dart';
 import 'package:twitch_chat_overlay/overlay/capture_exclusion_control.dart';
-import 'package:twitch_chat_overlay/overlay/chatter_notifications_control.dart';
+import 'package:twitch_chat_overlay/overlay/notification_control.dart';
+import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chatters.dart';
 import 'package:twitch_chat_overlay/overlay/chat_font_weight_control.dart';
 import 'package:twitch_chat_overlay/overlay/component_visibility_control.dart';
@@ -25,6 +26,7 @@ class OverlaySettingsPanel extends StatefulWidget {
     this.changingCaptureExclusion = false,
     this.captureExclusionFailed = false,
     this.newChatterIssue,
+    this.followIssue,
     this.onReconnectTwitch,
     super.key,
   });
@@ -37,6 +39,7 @@ class OverlaySettingsPanel extends StatefulWidget {
   final bool changingCaptureExclusion;
   final bool captureExclusionFailed;
   final NewChatterIssue? newChatterIssue;
+  final FollowIssue? followIssue;
   final VoidCallback? onReconnectTwitch;
 
   static Rect placeBeside(Rect chat, Size viewport) {
@@ -243,14 +246,8 @@ class _OverlaySettingsPanelState extends State<OverlaySettingsPanel> {
                                 title: l10n.settingsNotifications,
                                 icon: Icons.notifications_outlined,
                                 children: [
-                                  ChatterNotificationsControl(
-                                    enabled: layout.newChatterNotifications,
-                                    onChanged: (value) => _changeAndSave(
-                                      layout.withNewChatterNotifications(value),
-                                    ),
-                                    issue: widget.newChatterIssue,
-                                    onReconnect: widget.onReconnectTwitch,
-                                  ),
+                                  _chatterNotifications(l10n),
+                                  _followerNotifications(l10n),
                                 ],
                               ),
                               const SizedBox(height: 14),
@@ -350,6 +347,51 @@ class _OverlaySettingsPanelState extends State<OverlaySettingsPanel> {
           ),
         );
       },
+    );
+  }
+
+  Widget _chatterNotifications(AppLocalizations l10n) {
+    final layout = widget.layout;
+    final issue = layout.newChatterNotifications
+        ? widget.newChatterIssue
+        : null;
+    return NotificationControl(
+      switchKey: const ValueKey('new-chatter-notifications-switch'),
+      label: l10n.newChatterNotificationsLabel,
+      value: layout.newChatterNotifications,
+      onChanged: (value) =>
+          _changeAndSave(layout.withNewChatterNotifications(value)),
+      issueText: switch (issue) {
+        NewChatterIssue.authorizationRequired =>
+          l10n.newChatterAuthorizationRequired,
+        NewChatterIssue.unavailable => l10n.newChatterUnavailable,
+        null => null,
+      },
+      onReconnect: issue == NewChatterIssue.authorizationRequired
+          ? widget.onReconnectTwitch
+          : null,
+    );
+  }
+
+  Widget _followerNotifications(AppLocalizations l10n) {
+    final layout = widget.layout;
+    final needsAccess = widget.followIssue == FollowIssue.authorizationRequired;
+    return NotificationControl(
+      switchKey: const ValueKey('new-follower-notifications-switch'),
+      label: l10n.newFollowerNotificationsLabel,
+      value: !needsAccess && layout.newFollowerNotifications,
+      onChanged: needsAccess
+          ? null
+          : (value) =>
+                _changeAndSave(layout.withNewFollowerNotifications(value)),
+      issueText: switch (widget.followIssue) {
+        FollowIssue.authorizationRequired =>
+          l10n.newFollowerAuthorizationRequired,
+        FollowIssue.unavailable when layout.newFollowerNotifications =>
+          l10n.newFollowerUnavailable,
+        _ => null,
+      },
+      onReconnect: needsAccess ? widget.onReconnectTwitch : null,
     );
   }
 

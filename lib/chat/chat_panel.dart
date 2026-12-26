@@ -383,7 +383,7 @@ class _ChatPanelState extends State<ChatPanel> {
       );
     }
 
-    // Redemption events have no color; reuse the latest chat color by user ID.
+    // Events without a color reuse the viewer's latest chat color.
     final userColors = {
       for (final entry in state.userColors.entries)
         entry.key: entry.value == null || entry.value!.isEmpty
@@ -452,6 +452,8 @@ class _ChatPanelState extends State<ChatPanel> {
                                 badges: viewSession.badges,
                                 mentionTarget: mentionTarget,
                                 userColor: switch (item) {
+                                  ChatFollow(:final userId) =>
+                                    userColors[userId],
                                   ChatRewardRedemption(:final userId) =>
                                     userColors[userId],
                                   ChatPowerUp(:final userId) =>
@@ -819,6 +821,7 @@ class _ChatItemView extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (item) {
       ChatChatterArrival arrival => ChatterArrivalCard(arrival: arrival),
+      ChatFollow follow => FollowCard(follow: follow, userColor: userColor),
       ChatRewardRedemption redemption => RewardRedemptionCard(
         redemption: redemption,
         userColor: userColor,

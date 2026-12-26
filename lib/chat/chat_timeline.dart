@@ -26,6 +26,7 @@ final class ChatTimeline {
             ChatRewardRedemption() => item.userId == userId,
             ChatPowerUp() => item.userId == userId,
             ChatChatterArrival() => item.userId == userId,
+            ChatFollow() => item.userId == userId,
             _ => false,
           },
         );

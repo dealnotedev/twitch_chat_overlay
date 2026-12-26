@@ -13,6 +13,7 @@ import 'package:twitch_chat_overlay/chat/viewer_count.dart';
 import 'package:twitch_chat_overlay/chat/chat_composer.dart';
 import 'package:twitch_chat_overlay/chat/chat_item.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
+import 'package:twitch_chat_overlay/overlay/compact_switch.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout_store.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_surface.dart';
@@ -77,6 +78,12 @@ void main() {
     expect(find.byType(Slider), findsNothing);
     await tester.tap(find.byKey(const ValueKey('settings-toggle')));
     await tester.pumpAndSettle();
+    final followers = tester.widget<CompactSwitch>(
+      find.byKey(const ValueKey('new-follower-notifications-switch')),
+    );
+    expect(followers.value, isFalse);
+    expect(followers.onChanged, isNull);
+    expect(auth.signInCalled, isFalse);
     final transparencySlider = find.byKey(
       const ValueKey('content-transparency-slider'),
     );
@@ -308,15 +315,18 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('settings-toggle')));
         await tester.pumpAndSettle();
-        final labels = ['Viewer count', 'Connection indicator'];
-        final values = [flags.$1, flags.$2];
-        for (var index = 0; index < labels.length; index++) {
-          final checkbox = find.byType(Checkbox).at(index);
-          if (tester.widget<Checkbox>(checkbox).value != values[index]) {
-            await tester.ensureVisible(find.text(labels[index]));
-            await tester.tap(find.text(labels[index]));
+        for (final (key, value) in [
+          ('viewer-count-switch', flags.$1),
+          ('connection-indicator-switch', flags.$2),
+        ]) {
+          final control = find.byKey(ValueKey(key));
+          if (tester.widget<CompactSwitch>(control).value != value) {
+            await tester.ensureVisible(control);
+            await tester.pumpAndSettle();
+            await tester.tap(control);
             await tester.pumpAndSettle();
           }
+          expect(tester.widget<CompactSwitch>(control).value, value);
         }
         expect(layoutStore.saved!.showViewerCount, flags.$1);
         expect(layoutStore.saved!.showConnectionIndicator, flags.$2);
@@ -457,6 +467,9 @@ class _Auth extends Fake implements TwitchAuth {
 class _Chat extends Fake implements TwitchChatSession {
   @override
   void setNewChatterNotifications(bool enabled) {}
+
+  @override
+  void setNewFollowerNotifications(bool enabled) {}
 
   @override
   void setEmoteOptions(ThirdPartyEmoteOptions options) {}

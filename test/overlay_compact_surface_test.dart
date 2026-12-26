@@ -150,6 +150,9 @@ class _Auth extends Fake implements TwitchAuth {
 class _Chat extends Fake implements TwitchChatSession {
   @override
   void setNewChatterNotifications(bool enabled) {}
+
+  @override
+  void setNewFollowerNotifications(bool enabled) {}
   @override
   void setEmoteOptions(ThirdPartyEmoteOptions value) {}
   @override

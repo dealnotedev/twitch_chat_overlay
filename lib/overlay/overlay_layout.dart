@@ -40,6 +40,7 @@ final class OverlayLayout {
     this.showViewerCount = true,
     this.showConnectionIndicator = true,
     this.newChatterNotifications = false,
+    this.newFollowerNotifications = true,
     this.excludedFromCapture = false,
     this.emoteOptions = const ThirdPartyEmoteOptions(),
   });
@@ -59,6 +60,7 @@ final class OverlayLayout {
       showViewerCount = true,
       showConnectionIndicator = true,
       newChatterNotifications = false,
+      newFollowerNotifications = true,
       excludedFromCapture = false,
       emoteOptions = const ThirdPartyEmoteOptions();
 
@@ -81,10 +83,20 @@ final class OverlayLayout {
   final bool showViewerCount;
   final bool showConnectionIndicator;
   final bool newChatterNotifications;
+  final bool newFollowerNotifications;
   final bool excludedFromCapture;
   final ThirdPartyEmoteOptions emoteOptions;
 
-  OverlayLayout withNewChatterNotifications(bool value) => OverlayLayout(
+  OverlayLayout withNewChatterNotifications(bool value) =>
+      _withNotifications(newChatterNotifications: value);
+
+  OverlayLayout withNewFollowerNotifications(bool value) =>
+      _withNotifications(newFollowerNotifications: value);
+
+  OverlayLayout _withNotifications({
+    bool? newChatterNotifications,
+    bool? newFollowerNotifications,
+  }) => OverlayLayout(
     monitorId: monitorId,
     left: left,
     top: top,
@@ -100,7 +112,10 @@ final class OverlayLayout {
     showConnectionIndicator: showConnectionIndicator,
     excludedFromCapture: excludedFromCapture,
     emoteOptions: emoteOptions,
-    newChatterNotifications: value,
+    newChatterNotifications:
+        newChatterNotifications ?? this.newChatterNotifications,
+    newFollowerNotifications:
+        newFollowerNotifications ?? this.newFollowerNotifications,
   );
 
   OverlayLayout withEmoteOptions(ThirdPartyEmoteOptions value) => OverlayLayout(
@@ -119,6 +134,7 @@ final class OverlayLayout {
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
     emoteOptions: value,
   );
 
@@ -137,6 +153,7 @@ final class OverlayLayout {
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
     emoteOptions: emoteOptions,
     excludedFromCapture: value,
   );
@@ -162,6 +179,7 @@ final class OverlayLayout {
     showConnectionIndicator:
         showConnectionIndicator ?? this.showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
   );
 
   OverlayLayout withChatFontWeight(int value) => OverlayLayout(
@@ -181,6 +199,7 @@ final class OverlayLayout {
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
   );
 
   OverlayLayout withChatFontSize(double value) => OverlayLayout(
@@ -199,6 +218,7 @@ final class OverlayLayout {
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
     chatFontWeight: chatFontWeight,
   );
 
@@ -208,6 +228,7 @@ final class OverlayLayout {
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
     chatFontSize: chatFontSize,
     chatFontWeight: chatFontWeight,
     monitorId: monitorId,
@@ -230,6 +251,7 @@ final class OverlayLayout {
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
     chatFontSize: chatFontSize,
     chatFontWeight: chatFontWeight,
     monitorId: monitorId,
@@ -249,6 +271,7 @@ final class OverlayLayout {
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
     chatFontSize: chatFontSize,
     chatFontWeight: chatFontWeight,
     monitorId: monitorId,
@@ -270,6 +293,7 @@ final class OverlayLayout {
     showViewerCount: showViewerCount,
     showConnectionIndicator: showConnectionIndicator,
     newChatterNotifications: newChatterNotifications,
+    newFollowerNotifications: newFollowerNotifications,
     chatFontSize: chatFontSize,
     chatFontWeight: chatFontWeight,
     monitorId: monitorId,
@@ -414,6 +438,7 @@ final class OverlayLayout {
       showViewerCount: showViewerCount,
       showConnectionIndicator: showConnectionIndicator,
       newChatterNotifications: newChatterNotifications,
+      newFollowerNotifications: newFollowerNotifications,
       chatFontSize: chatFontSize,
       chatFontWeight: chatFontWeight,
       left: (clamped.left - reference.left) / reference.width,

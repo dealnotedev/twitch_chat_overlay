@@ -93,6 +93,104 @@ void main() {
     await auth.signOut();
   });
 
+  testWidgets(
+    'existing sessions only request follower access on explicit reconnect',
+    (tester) async {
+      final store = MemoryStore();
+      var browserOpens = 0;
+      String? deviceBody;
+      final requests = <String>[];
+      final auth = TwitchAuthClient(
+        store,
+        openBrowser: (_) async => browserOpens++,
+        dio: mockDio((request, handler) {
+          requests.add(request.uri.pathSegments.last);
+          if (request.path.endsWith('/validate')) {
+            reply(
+              request,
+              handler,
+              request.headers['Authorization'] == 'OAuth old'
+                  ? legacyValidation
+                  : validation,
+            );
+          } else if (request.path.endsWith('/device')) {
+            deviceBody = request.data as String;
+            reply(request, handler, deviceChallenge);
+          } else {
+            reply(request, handler, rotated);
+          }
+        }),
+      );
+      final initializing = auth.initialize();
+      await tester.pump(Duration.zero);
+      await initializing;
+      expect(auth.state.status, TwitchAuthStatus.signedIn);
+      expect((await auth.validToken()).scopes, isNot(contains(followerScope)));
+      expect(requests, ['validate']);
+      expect(browserOpens, 0);
+      expect(store.clears, 0);
+
+      final reconnect = auth.signIn();
+      await tester.pump(Duration.zero);
+      final scopes = Uri.splitQueryString(deviceBody!)['scopes']!.split(' ');
+      expect(scopes, contains('moderator:read:followers'));
+      expect(browserOpens, 1);
+      expect((await auth.validToken()).accessToken, 'old');
+      expect(store.token?.accessToken, 'old');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(Duration.zero);
+      await reconnect;
+
+      expect(auth.state.status, TwitchAuthStatus.signedIn);
+      expect(store.token?.scopes, contains(followerScope));
+      expect((await auth.validToken()).accessToken, 'new');
+      expect(store.clears, 0);
+      await auth.signOut();
+    },
+  );
+
+  for (final outcome in ['cancel', 'access_denied', 'expired_token']) {
+    test('reconnect keeps the original session on $outcome', () async {
+      final store = MemoryStore();
+      final auth = TwitchAuthClient(
+        store,
+        openBrowser: (_) async {},
+        dio: mockDio((request, handler) {
+          if (request.path.endsWith('/validate')) {
+            reply(request, handler, legacyValidation);
+          } else if (request.path.endsWith('/device')) {
+            reply(request, handler, {...deviceChallenge, 'interval': 1});
+          } else {
+            reject(request, handler, 400, message: outcome);
+          }
+        }),
+      );
+      await auth.initialize();
+      final states = <TwitchAuthStatus>[];
+      final subscription = auth.states.listen(
+        (state) => states.add(state.status),
+      );
+      final prompt = auth.states.firstWhere(
+        (state) => state.devicePrompt != null,
+      );
+      final reconnect = auth.signIn();
+      await prompt.timeout(const Duration(seconds: 5));
+      if (outcome == 'cancel') {
+        await auth.cancelSignIn();
+      }
+      await reconnect.timeout(const Duration(seconds: 5));
+      expect(auth.state.status, TwitchAuthStatus.signedIn);
+      expect(auth.state.devicePrompt, isNull);
+      expect(states, isNot(contains(TwitchAuthStatus.failure)));
+      expect(states, isNot(contains(TwitchAuthStatus.signedOut)));
+      expect((await auth.validToken()).accessToken, 'old');
+      expect(store.token?.scopes, isNot(contains(followerScope)));
+      expect(store.clears, 0);
+      await subscription.cancel();
+      await auth.signOut();
+    });
+  }
+
   for (final (error, failure) in [
     ('access_denied', TwitchAuthFailure.authorizationDenied),
     ('authorization_pending', TwitchAuthFailure.deviceCodeExpired),
@@ -644,6 +742,12 @@ const validation = <String, Object?>{
   'login': 'owner',
   'expires_in': 3600,
   'scopes': TwitchAuthClient.authorizationScopes,
+};
+final legacyValidation = <String, Object?>{
+  ...validation,
+  'scopes': TwitchAuthClient.authorizationScopes
+      .where((scope) => scope != followerScope)
+      .toList(),
 };
 const rotated = <String, Object?>{
   'access_token': 'new',

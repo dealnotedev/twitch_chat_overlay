@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
+import 'package:twitch_chat_overlay/overlay/compact_switch.dart';
 import 'package:twitch_chat_overlay/overlay/component_visibility_control.dart';
 
 void main() {
   for (final locale in ['en', 'uk']) {
     testWidgets(
-      'component checkboxes wrap and toggle independently ($locale)',
+      'indicator rows show only labels and toggle independently ($locale)',
       (tester) async {
         var viewers = true;
         var connection = true;
@@ -38,29 +39,52 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final checkboxes = find.byType(Checkbox);
-        expect(checkboxes, findsNWidgets(2));
-        expect(
-          tester.getCenter(checkboxes.last).dy,
-          greaterThan(tester.getCenter(checkboxes.first).dy),
+        final viewerSwitch = find.byKey(const ValueKey('viewer-count-switch'));
+        final connectionSwitch = find.byKey(
+          const ValueKey('connection-indicator-switch'),
         );
-        await tester.tap(checkboxes.first);
-        await tester.pump();
-        expect(viewers, isFalse);
-        expect(connection, isTrue);
-        await tester.tap(
+        expect(find.byType(CompactSwitch), findsNWidgets(2));
+        expect(find.byType(Text), findsNWidgets(2));
+        expect(
+          find.text(locale == 'en' ? 'Viewer count' : 'Лічильник глядачів'),
+          findsOneWidget,
+        );
+        expect(
           find.text(
             locale == 'en' ? 'Connection indicator' : 'Індикатор підключення',
           ),
+          findsOneWidget,
         );
-        await tester.pump();
+
+        void expectRows() {
+          expect(
+            tester.getCenter(viewerSwitch).dx,
+            tester.getCenter(connectionSwitch).dx,
+          );
+          expect(
+            tester.getBottomLeft(viewerSwitch).dy,
+            lessThan(tester.getTopLeft(connectionSwitch).dy),
+          );
+        }
+
+        expectRows();
+        expect(tester.widget<CompactSwitch>(viewerSwitch).value, isTrue);
+        expect(tester.widget<CompactSwitch>(connectionSwitch).value, isTrue);
+        await tester.tap(viewerSwitch);
+        await tester.pumpAndSettle();
+        expect(viewers, isFalse);
+        expect(connection, isTrue);
+        expect(tester.widget<CompactSwitch>(viewerSwitch).value, isFalse);
+        expect(tester.widget<CompactSwitch>(connectionSwitch).value, isTrue);
+        await tester.tap(connectionSwitch);
+        await tester.pumpAndSettle();
+        expect(viewers, isFalse);
         expect(connection, isFalse);
         update(() => width = 700);
-        await tester.pump();
-        expect(
-          tester.getCenter(checkboxes.last).dy,
-          tester.getCenter(checkboxes.first).dy,
-        );
+        await tester.pumpAndSettle();
+        expectRows();
+        expect(tester.widget<CompactSwitch>(viewerSwitch).value, isFalse);
+        expect(tester.widget<CompactSwitch>(connectionSwitch).value, isFalse);
         expect(tester.takeException(), isNull);
       },
     );

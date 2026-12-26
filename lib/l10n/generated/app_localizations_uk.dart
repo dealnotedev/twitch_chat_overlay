@@ -51,16 +51,28 @@ class AppLocalizationsUk extends AppLocalizations {
   String get newChatterNotificationsLabel => 'Нові користувачі в чаті';
 
   @override
-  String get newChatterNotificationsDescription =>
-      'Сповіщати про появу нових користувачів у чаті.';
-
-  @override
   String get newChatterAuthorizationRequired =>
       'Підключіть Twitch повторно, щоб дозволити читання списку учасників чату.';
 
   @override
   String get newChatterUnavailable =>
       'Не вдалося перевірити учасників чату. Повторюємо автоматично.';
+
+  @override
+  String get newFollowerNotificationsLabel => 'Нові фоловери';
+
+  @override
+  String get newFollowerAuthorizationRequired =>
+      'Підключіть Twitch повторно, щоб отримувати сповіщення про нових фоловерів.';
+
+  @override
+  String get newFollowerUnavailable =>
+      'Сповіщення про нових фоловерів недоступні. Вимкніть і знову ввімкніть їх, щоб повторити спробу.';
+
+  @override
+  String newFollowerArrived(String user) {
+    return 'Новий фоловер — $user';
+  }
 
   @override
   String get reconnectTwitch => 'Підключити Twitch повторно';
@@ -75,9 +87,6 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get settingsReadMode => 'Видимі в режимі читання';
-
-  @override
-  String get nonInteractiveComponents => 'Компоненти в неінтерактивному режимі';
 
   @override
   String get viewerCountComponent => 'Лічильник глядачів';

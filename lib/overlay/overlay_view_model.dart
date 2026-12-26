@@ -48,6 +48,7 @@ final class OverlayViewModel extends BaseViewModel {
   }) : _host = host {
     _chat.setEmoteOptions(initialLayout.emoteOptions);
     _chat.setNewChatterNotifications(initialLayout.newChatterNotifications);
+    _chat.setNewFollowerNotifications(initialLayout.newFollowerNotifications);
     _frame = register(
       ObservableValue(
         current: OverlayFrameState(
@@ -104,6 +105,13 @@ final class OverlayViewModel extends BaseViewModel {
   );
   late final Observable<NewChatterIssue?> newChatterIssue = chatState.select(
     (state) => state.newChatterIssue,
+  );
+  // The settings panel is also reachable before connecting or while offline.
+  late final Observable<bool> hasFollowerAccess = authState.select(
+    (state) => state.token?.scopes.contains(followerScope) ?? false,
+  );
+  late final Observable<FollowIssue?> followIssue = chatState.select(
+    (state) => state.followIssue,
   );
   late final Observable<ChatConnectionStatus> connectionStatus = chatState
       .select((state) => state.status);
@@ -171,11 +179,16 @@ final class OverlayViewModel extends BaseViewModel {
 
   void updateLayout(OverlayLayout layout) {
     if (isDisposed) return;
+    final previous = _frame.current.layout;
     _layoutDirty = true;
     _frame.set(_frame.current.copyWith(layout: layout));
     if (!isDisposed) _chat.setEmoteOptions(layout.emoteOptions);
     if (!isDisposed) {
       _chat.setNewChatterNotifications(layout.newChatterNotifications);
+    }
+    if (!isDisposed &&
+        layout.newFollowerNotifications != previous.newFollowerNotifications) {
+      _chat.setNewFollowerNotifications(layout.newFollowerNotifications);
     }
   }
 

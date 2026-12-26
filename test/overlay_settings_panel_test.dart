@@ -1,11 +1,159 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
+import 'package:twitch_chat_overlay/overlay/compact_switch.dart';
+import 'package:twitch_chat_overlay/overlay/notification_control.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_settings_panel.dart';
+import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
 
 void main() {
+  final followers = find.byKey(
+    const ValueKey('new-follower-notifications-switch'),
+  );
+
+  testWidgets('only the switch toggles a setting when its row is clicked', (
+    tester,
+  ) async {
+    var changes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            child: OverlaySettingsPanel(
+              layout: const OverlayLayout.defaults(),
+              onChanged: (_) => changes++,
+              onChangeEnd: () {},
+              onClose: () {},
+              onCaptureExclusionChanged: (_) => changes++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(tester.element(followers));
+    for (final (key, label) in [
+      ('new-chatter-notifications-switch', l10n.newChatterNotificationsLabel),
+      ('new-follower-notifications-switch', l10n.newFollowerNotificationsLabel),
+      ('viewer-count-switch', l10n.viewerCountComponent),
+      ('connection-indicator-switch', l10n.connectionIndicatorComponent),
+      ('capture-exclusion-switch', l10n.captureExclusionLabel),
+      ('integration-7tv', '7TV'),
+      ('integration-bttv', 'BetterTTV'),
+    ]) {
+      final control = find.byKey(ValueKey(key));
+      expect(tester.widget<CompactSwitch>(control).label, label);
+      await tester.ensureVisible(control);
+      await tester.pumpAndSettle();
+      final before = changes;
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(changes, before, reason: label);
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(changes, before + 1, reason: label);
+    }
+  });
+
   for (final locale in ['en', 'uk']) {
+    testWidgets(
+      'notifications show only labels unless action is needed ($locale)',
+      (tester) async {
+        var reconnects = 0;
+        var saves = 0;
+        var layout = const OverlayLayout.defaults();
+        Future<void> showPanel(FollowIssue? issue) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(locale),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: SizedBox(
+                  width: 300,
+                  child: OverlaySettingsPanel(
+                    layout: layout,
+                    followIssue: issue,
+                    onReconnectTwitch: () => reconnects++,
+                    onChanged: (value) => layout = value,
+                    onChangeEnd: () => saves++,
+                    onClose: () {},
+                    onCaptureExclusionChanged: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(followers);
+          await tester.pumpAndSettle();
+        }
+
+        for (final saved in [true, false]) {
+          layout = layout
+              .withNewChatterNotifications(saved)
+              .withNewFollowerNotifications(saved);
+          await showPanel(FollowIssue.authorizationRequired);
+          final l10n = AppLocalizations.of(tester.element(followers));
+          expect(find.text(l10n.newFollowerNotificationsLabel), findsOneWidget);
+          final help = find.text(l10n.newFollowerAuthorizationRequired);
+          expect(
+            tester.widget<Text>(help).style?.color,
+            const Color(0xFFAAA2B6),
+          );
+          expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+          expect(tester.widget<CompactSwitch>(followers).value, isFalse);
+          expect(tester.widget<CompactSwitch>(followers).onChanged, isNull);
+          await tester.tap(followers);
+          await tester.pumpAndSettle();
+          expect(saves, 0);
+          expect(layout.newFollowerNotifications, saved);
+          final reconnect = find.text(l10n.reconnectTwitch);
+          await tester.ensureVisible(reconnect);
+          await tester.pumpAndSettle();
+          await tester.tap(reconnect);
+          await tester.pumpAndSettle();
+          expect(reconnects, 1);
+          reconnects = 0;
+          await showPanel(null);
+          expect(reconnect, findsNothing);
+          expect(help, findsNothing);
+          expect(find.byIcon(Icons.lock_outline), findsNothing);
+          final controls = find.byType(NotificationControl);
+          expect(controls, findsNWidgets(2));
+          final texts = find.descendant(
+            of: controls,
+            matching: find.byType(Text),
+          );
+          expect(tester.widgetList<Text>(texts).map((text) => text.data), [
+            l10n.newChatterNotificationsLabel,
+            l10n.newFollowerNotificationsLabel,
+          ]);
+          expect(tester.widget<CompactSwitch>(followers).value, saved);
+          expect(tester.widget<CompactSwitch>(followers).onChanged, isNotNull);
+        }
+
+        layout = layout.withNewFollowerNotifications(true);
+        await showPanel(FollowIssue.unavailable);
+        final l10n = AppLocalizations.of(tester.element(followers));
+        expect(find.text(l10n.newFollowerUnavailable), findsOneWidget);
+        expect(find.text(l10n.reconnectTwitch), findsNothing);
+        await tester.tap(followers);
+        await showPanel(null);
+        expect(find.text(l10n.newFollowerUnavailable), findsNothing);
+        expect(layout.newFollowerNotifications, isFalse);
+        await tester.tap(followers);
+        await tester.pumpAndSettle();
+        expect(layout.newFollowerNotifications, isTrue);
+        expect(saves, 2);
+      },
+    );
+
     testWidgets('all settings remain reachable on a small screen ($locale)', (
       tester,
     ) async {
@@ -72,11 +220,21 @@ void main() {
         expect(panel.right, lessThanOrEqualTo(viewport.width));
         expect(panel.top, greaterThanOrEqualTo(0));
         expect(panel.bottom, lessThanOrEqualTo(viewport.height));
-        final connection = find.byType(Checkbox).last;
+        final connection = find.byKey(
+          const ValueKey('connection-indicator-switch'),
+        );
         await tester.ensureVisible(connection);
         await tester.pumpAndSettle();
         await tester.tap(connection);
         await tester.pumpAndSettle();
+        expect(layout.showConnectionIndicator, isFalse);
+        expect(layout.showViewerCount, isTrue);
+        final viewers = find.byKey(const ValueKey('viewer-count-switch'));
+        await tester.ensureVisible(viewers);
+        await tester.pumpAndSettle();
+        await tester.tap(viewers);
+        await tester.pumpAndSettle();
+        expect(layout.showViewerCount, isFalse);
         expect(layout.showConnectionIndicator, isFalse);
         final notifications = find.byKey(
           const ValueKey('new-chatter-notifications-switch'),
@@ -87,6 +245,12 @@ void main() {
         await tester.tap(notifications);
         await tester.pumpAndSettle();
         expect(layout.newChatterNotifications, isTrue);
+        await tester.ensureVisible(followers);
+        await tester.pumpAndSettle();
+        expect(layout.newFollowerNotifications, isTrue);
+        await tester.tap(followers);
+        await tester.pumpAndSettle();
+        expect(layout.newFollowerNotifications, isFalse);
         final capture = find.byKey(const ValueKey('capture-exclusion-switch'));
         await tester.ensureVisible(capture);
         await tester.pumpAndSettle();
@@ -108,6 +272,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(layout.emoteOptions.betterTtv, isTrue);
         expect(layout.newChatterNotifications, isTrue);
+        expect(layout.newFollowerNotifications, isFalse);
         expect(layout.excludedFromCapture, isTrue);
         expect(
           find.text(locale == 'en' ? 'Integrations' : 'Інтеграції'),

@@ -170,6 +170,52 @@ final class TwitchHelixClient {
       'channel.channel_points_custom_reward_redemption.add';
 
   static const bitsSubscriptionType = 'channel.bits.use';
+  static const followSubscriptionType = 'channel.follow';
+
+  Future<String> createFollowSubscription({
+    required String sessionId,
+    required String broadcasterId,
+  }) async {
+    final response = await _request(
+      '/eventsub/subscriptions',
+      method: 'POST',
+      actorUserId: broadcasterId,
+      requiredScope: followerScope,
+      data: {
+        'type': followSubscriptionType,
+        'version': '2',
+        'condition': {
+          'broadcaster_user_id': broadcasterId,
+          'moderator_user_id': broadcasterId,
+        },
+        'transport': {'method': 'websocket', 'session_id': sessionId},
+      },
+    );
+    final data = response.data?['data'];
+    final subscription = data is List ? data.firstOrNull : null;
+    final id = subscription is Map ? subscription['id'] : null;
+    if (id is! String || id.isEmpty) {
+      throw const FormatException('Missing follow subscription ID');
+    }
+    return id;
+  }
+
+  Future<void> deleteFollowSubscription({
+    required String subscriptionId,
+    required String broadcasterId,
+  }) async {
+    try {
+      await _request(
+        '/eventsub/subscriptions',
+        method: 'DELETE',
+        actorUserId: broadcasterId,
+        queryParameters: {'id': subscriptionId},
+      );
+    } on DioException catch (error) {
+      // A revocation or a disconnected socket may already have removed it.
+      if (error.response?.statusCode != 404) rethrow;
+    }
+  }
 
   Future<void> createBitsSubscription({
     required String sessionId,
@@ -420,6 +466,7 @@ final class TwitchHelixClient {
     Map<String, Object?>? queryParameters,
     String? emoteUserId,
     String? actorUserId,
+    String? requiredScope,
     CancelToken? cancelToken,
   }) async {
     final cancellation = cancelToken ?? CancelToken();
@@ -431,6 +478,7 @@ final class TwitchHelixClient {
         queryParameters: queryParameters,
         emoteUserId: emoteUserId,
         actorUserId: actorUserId,
+        requiredScope: requiredScope,
         cancellation: cancellation,
       ).timeout(const Duration(seconds: 20));
     } on TimeoutException {
@@ -447,6 +495,7 @@ final class TwitchHelixClient {
     Map<String, Object?>? queryParameters,
     String? emoteUserId,
     String? actorUserId,
+    String? requiredScope,
   }) async {
     var token = await _auth.validToken();
     for (var attempt = 0; ; attempt++) {
@@ -454,6 +503,12 @@ final class TwitchHelixClient {
       if (actorUserId != null && token.userId != actorUserId) {
         throw const TwitchChatActionException(
           TwitchChatActionFailure.sessionChanged,
+        );
+      }
+      // Recheck after a 401 before replaying with a replacement token.
+      if (requiredScope != null && !token.scopes.contains(requiredScope)) {
+        throw const TwitchChatActionException(
+          TwitchChatActionFailure.forbidden,
         );
       }
       if (emoteUserId != null) {

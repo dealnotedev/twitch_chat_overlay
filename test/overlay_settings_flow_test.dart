@@ -4,14 +4,17 @@ import 'package:twitch_chat_overlay/emotes/emote_options.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:observable_state/observable_state.dart';
 import 'package:twitch_chat_overlay/chat/chat_panel.dart';
 import 'package:twitch_chat_overlay/l10n/generated/app_localizations.dart';
+import 'package:twitch_chat_overlay/overlay/compact_switch.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout_store.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_surface.dart';
 import 'package:twitch_chat_overlay/platform/overlay_host.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
+import 'package:twitch_chat_overlay/twitch/twitch_token.dart';
 
 import 'support/fake_tray.dart';
 
@@ -64,6 +67,7 @@ void main() {
       final gear = find.byKey(const ValueKey('settings-toggle'));
       final panel = find.byKey(const ValueKey('overlay-settings-panel'));
       expect(gear, findsNothing);
+      expect(chat.followerNotificationsEnabled, isTrue);
       // This is the event emitted by the global native hotkey.
       const codec = StandardMethodCodec();
       tester.binding.channelBuffers.push(
@@ -99,6 +103,34 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(notifications);
       await tester.pumpAndSettle();
+      expect(chat.notificationsEnabled, isTrue);
+      expect(store.saved!.newChatterNotifications, isTrue);
+      final followers = find.byKey(
+        const ValueKey('new-follower-notifications-switch'),
+      );
+      chat.snapshot.set(
+        const ChatState(
+          status: ChatConnectionStatus.idle,
+          items: [],
+          followIssue: FollowIssue.authorizationRequired,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<CompactSwitch>(followers).value, isFalse);
+      expect(tester.widget<CompactSwitch>(followers).onChanged, isNull);
+      expect(store.saved!.newFollowerNotifications, isTrue);
+      expect(find.text('Reconnect Twitch'), findsOneWidget);
+      chat.snapshot.set(const ChatState.idle());
+      await tester.pumpAndSettle();
+      expect(find.text('Reconnect Twitch'), findsNothing);
+      expect(tester.widget<CompactSwitch>(followers).value, isTrue);
+      await tester.ensureVisible(followers);
+      await tester.pumpAndSettle();
+      expect(chat.followerNotificationsEnabled, isTrue);
+      await tester.tap(followers);
+      await tester.pumpAndSettle();
+      expect(chat.followerNotificationsEnabled, isFalse);
+      expect(store.saved!.newFollowerNotifications, isFalse);
       expect(chat.notificationsEnabled, isTrue);
       expect(store.saved!.newChatterNotifications, isTrue);
       final bttv = find.byKey(const ValueKey('integration-bttv'));
@@ -166,9 +198,11 @@ void main() {
       expect(host.state.interactive, isTrue);
       expect(panel, findsOneWidget);
       expect(tester.widget<Slider>(opacitySlider).value, 1);
+      expect(tester.widget<CompactSwitch>(followers).value, isFalse);
+      expect(chat.followerNotificationsEnabled, isFalse);
       await tester.ensureVisible(capture);
       await tester.pumpAndSettle();
-      expect(tester.widget<Switch>(capture).value, isTrue);
+      expect(tester.widget<CompactSwitch>(capture).value, isTrue);
       await tester.tap(capture);
       await tester.pumpAndSettle();
       expect(captureCalls, [true, false]);
@@ -225,18 +259,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(capture);
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(capture).onChanged, isNull);
+    expect(tester.widget<CompactSwitch>(capture).onChanged, isNull);
     expect(store.saved, isNull);
     change.completeError(PlatformException(code: 'DISPLAY_AFFINITY_FAILED'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(capture).value, isFalse);
+    expect(tester.widget<CompactSwitch>(capture).value, isFalse);
     expect(host.state.excludedFromCapture, isFalse);
     expect(store.saved, isNull);
     expect(find.textContaining("Windows couldn't"), findsOneWidget);
     change = Completer<void>()..complete();
     await tester.tap(capture);
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(capture).value, isTrue);
+    expect(tester.widget<CompactSwitch>(capture).value, isTrue);
     expect(store.saved!.excludedFromCapture, isTrue);
     expect(find.textContaining("Windows couldn't"), findsNothing);
     // A rejected disable keeps the enabled state and saved preference.
@@ -245,7 +279,7 @@ void main() {
     await tester.pumpAndSettle();
     change.completeError(PlatformException(code: 'DISPLAY_AFFINITY_FAILED'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(capture).value, isTrue);
+    expect(tester.widget<CompactSwitch>(capture).value, isTrue);
     expect(host.state.excludedFromCapture, isTrue);
     expect(store.saved!.excludedFromCapture, isTrue);
     expect(tester.takeException(), isNull);
@@ -256,8 +290,18 @@ void main() {
 
 class _Auth extends Fake implements TwitchAuth {
   @override
-  TwitchAuthState get state =>
-      const TwitchAuthState(status: TwitchAuthStatus.signedIn);
+  final state = TwitchAuthState(
+    status: TwitchAuthStatus.signedIn,
+    token: TwitchToken(
+      accessToken: 'test',
+      refreshToken: 'refresh',
+      clientId: 'client',
+      userId: 'owner',
+      userLogin: 'owner',
+      scopes: TwitchAuthClient.authorizationScopes,
+      expiresAt: DateTime.utc(2030),
+    ),
+  );
   @override
   Stream<TwitchAuthState> get states => const Stream.empty();
   @override
@@ -265,8 +309,19 @@ class _Auth extends Fake implements TwitchAuth {
 }
 
 class _Chat extends Fake implements TwitchChatSession {
+  _Chat() {
+    addTearDown(snapshot.dispose);
+  }
+
+  final snapshot = ObservableValue<ChatState>(current: const ChatState.idle());
   ThirdPartyEmoteOptions? options;
   bool notificationsEnabled = false;
+  bool? followerNotificationsEnabled;
+
+  @override
+  void setNewFollowerNotifications(bool enabled) =>
+      followerNotificationsEnabled = enabled;
+
   @override
   void setNewChatterNotifications(bool enabled) =>
       notificationsEnabled = enabled;
@@ -275,9 +330,9 @@ class _Chat extends Fake implements TwitchChatSession {
   void setEmoteOptions(ThirdPartyEmoteOptions value) => options = value;
 
   @override
-  ChatState get state => const ChatState.idle();
+  ChatState get state => snapshot.current;
   @override
-  Stream<ChatState> get states => const Stream.empty();
+  Stream<ChatState> get states => snapshot.changes;
   @override
   Future<void> leave() async {}
 }
