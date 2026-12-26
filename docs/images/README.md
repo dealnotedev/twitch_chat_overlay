@@ -1,26 +1,35 @@
 # README previews
 
-`chat-overlay.png` and `chat-highlights.png` are 1920 × 1200 PNG illustrations
-rendered from the production `ChatPanel` widget. The English conversation, user
-names, viewer counts, subscriptions, redemptions, and raids are fictional fixtures,
-not a capture of a live stream. The landscape, typography, labels, and framing
-outside the chat are decorative presentation, not application controls.
+Both previews use the app's `ChatPanel` widget. The gameplay comes from
+DealnoteDev's own recording of *Hunt: Showdown*. The viewer names, messages,
+counts, and channel events are fictional examples written for this moment.
 
-Regenerate from the repository root:
+- [Gameplay preview](chat-overlay.png) centers click-through chat vertically
+  along the right edge. The [source frame](sources/hunt-showdown.jpg)
+  comes from 00:20.033 of the December 2, 2026 clip recorded at 01:49:15.
+  The original 4K frame was scaled to 1920 × 1080. The game art belongs to Crytek.
+- [Chat close-up](chat-highlights.png) shows the interactive panel with a
+  subscription, a highlighted message, a Channel Points redemption, a raid,
+  and the message composer.
+
+## Regenerating the previews
+
+Run this command from the repository root.
 
 ```powershell
 flutter test tool/readme_previews.dart
 ```
 
-The renderer lives in `tool/readme_previews.dart`, outside the normal test suite.
-It uses the bundled Inter fonts, the app's English localization, and local image
-fixtures, so it does not sign in, read credentials, or contact Twitch. It captures
-the 1280 × 800 logical canvas at 1.5× resolution. After changing chat widgets,
-regenerate and visually inspect both images before committing them.
+The [renderer](../../tool/readme_previews.dart) runs outside the normal test suite.
+It uses the bundled Inter fonts, English localization, and local images. It runs
+offline without credentials and checks that all messages fit in the visible
+chat area. After changing chat widgets, regenerate and inspect both images
+before committing them.
 
-The following unmodified Twitch CDN images are included only to illustrate the
-app's rendering of Twitch chat. They remain the property of their respective
-owners:
+## Twitch assets
+
+These unmodified Twitch CDN images illustrate how the app renders chat.
+They remain the property of their respective owners.
 
 | Local fixture | Content | Original source |
 | --- | --- | --- |

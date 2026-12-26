@@ -13,7 +13,9 @@ No second monitor. No switching windows. Just you, your game, and your chat.
 
 </div>
 
-![Demo of Twitch chat over a night landscape with emotes, a highlighted mention, and a live viewer count.](docs/images/chat-overlay.png)
+![DealnoteDev lunges with a sword outside a burning building in Hunt: Showdown. Twitch chat warns of a second hunter on the stairs.](docs/images/chat-overlay.png)
+
+<sub>My Hunt: Showdown gameplay with sample chat. I lasted about one more second.</sub>
 
 ## 💜 Built for streamers
 
