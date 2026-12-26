@@ -18,20 +18,20 @@ void main() {
             'text': '@dare_dale',
             'mention': {'user_id': 'parent-user', 'user_name': 'dare_dale'},
           },
-          {'type': 'text', 'text': ' шо? @dare_dale'},
+          {'type': 'text', 'text': ' what? @dare_dale'},
         ] else
-          {'type': 'text', 'text': '@dare_dale шо? @dare_dale'},
+          {'type': 'text', 'text': '@dare_dale what? @dare_dale'},
       ];
       final message = mappedMessage(fragments);
       await tester.pumpWidget(fixtures.app([message]));
-      expect(find.text('↳ dare_dale: хм'), findsOneWidget);
+      expect(find.text('↳ dare_dale: hmm'), findsOneWidget);
       expect(
-        find.text('Viewer: шо? @dare_dale', findRichText: true),
+        find.text('Viewer: what? @dare_dale', findRichText: true),
         findsOneWidget,
       );
       expect(
         message.fragments.map((fragment) => fragment.text).join(),
-        '@dare_dale шо? @dare_dale',
+        '@dare_dale what? @dare_dale',
       );
     });
   }
@@ -89,7 +89,7 @@ void main() {
         'text': 'GIF',
         'gif': {'id': 'gif', 'url': 'https://example.com/a.gif'},
       },
-    ], parentName: 'Локалізоване імʼя');
+    ], parentName: 'Renée Smith');
     expect(message.displayFragments, orderedEquals(message.fragments.skip(2)));
     expect(message.displayFragments.first, isA<ChatEmoteFragment>());
     expect(message.displayFragments.last, isA<ChatGifFragment>());
@@ -155,7 +155,7 @@ ChatUserMessage mappedMessage(
                   'parent_user_id': 'parent-user',
                   'parent_user_login': 'dare_dale',
                   'parent_user_name': parentName,
-                  'parent_message_body': 'хм',
+                  'parent_message_body': 'hmm',
                 },
             },
           },

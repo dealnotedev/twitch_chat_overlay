@@ -19,11 +19,11 @@ the latest stable release of `dealnotedev/twitch_chat_overlay` on GitHub.
 
 ## User flow
 
-Open **Перевірити оновлення…** in the overlay tray, or run
+Select **Check for updates…** in the overlay's tray menu or run
 `updater/overlay_updater.exe`. It shows installed/latest versions, release notes
 and download size. Release notes render Markdown with selectable text, headings,
 lists, links, code blocks, quotes and tables. Web links open in the default browser.
-Start the update with **Оновити оверлей**.
+Select **Update overlay** to start the update.
 
 The latest GitHub release can be installed even when the installed version is the
 same or newer. The action shows **Reinstall overlay** for the same release and
@@ -32,7 +32,7 @@ and rollback process as a normal upgrade.
 
 Chat continues running during download and verification. Before replacement, the
 updater asks the matching overlay process to save its layout and exit. After
-installation, **Відкрити оверлей** starts the app again.
+installation, select **Open overlay** to start the app again.
 
 Closing cancels checking/downloading; closing is blocked only during the
 installation and recovery steps. Errors allow retrying. No background service,

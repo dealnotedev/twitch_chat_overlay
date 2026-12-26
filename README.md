@@ -378,8 +378,8 @@ fresh session.
 
 ## Updates
 
-The separate Flutter Windows updater opens from **Перевірити оновлення…** in the
-tray. It downloads the latest stable GitHub release, verifies the package, saves
+Select **Check for updates…** in the tray menu to open the Windows updater.
+It downloads the latest stable GitHub release, verifies the package, saves
 and closes the overlay, and replaces application files with rollback support.
 At startup, a background version check shows a compact notification inside the chat,
 below the message list and above the composer, when a newer
@@ -434,7 +434,7 @@ the hint again if its startup countdown has ended or a message has dismissed it.
 
 The current milestone connects to the signed-in user's channel. The composer
 and Twitch sign-out action are available in setup mode. `Alt+F4` or the tray
-menu's **Вийти** command closes the app.
+menu's **Exit** command closes the app.
 
 ## Twitch OAuth configuration
 

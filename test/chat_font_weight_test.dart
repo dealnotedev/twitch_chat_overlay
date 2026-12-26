@@ -153,7 +153,7 @@ void main() {
         weight,
       );
       expect(
-        renderedText(find.text('↳ dare_dale: хм'))
+        renderedText(find.text('↳ dare_dale: hmm'))
             .text
             .style!
             .fontWeight!
