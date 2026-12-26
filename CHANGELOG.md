@@ -1,3 +1,18 @@
+# Twitch Chat Overlay 1.7.2
+
+## Changes
+
+- In click-through mode, the overlay window now covers only the chat area. This reduces graphics memory usage, especially on desktops with multiple monitors.
+- Press `Ctrl+Shift+O` to unlock the overlay. The full desktop is available for moving and resizing the chat and changing settings. Locking it again restores the smaller window.
+- The tray icon and its menu now use Windows APIs directly. The overlay no longer needs a separate tray library.
+- The overlay and updater are built with Flutter 3.50.4 and use Skia on Windows.
+
+## Downloads
+
+- **Release.zip** — complete Windows application, including the updater. Extract the entire archive.
+- **update.zip** — overlay-only package for in-app updates.
+- **SHA256SUMS.txt** — SHA-256 checksums for both archives.
+
 # Twitch Chat Overlay 1.7.1
 
 ## Changes
