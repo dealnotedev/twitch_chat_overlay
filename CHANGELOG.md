@@ -1,3 +1,20 @@
+# Twitch Chat Overlay 1.7.3
+
+## Changes
+
+- New followers now appear in chat. If the switch is locked, select **Reconnect Twitch** to grant access. You can keep using chat without reconnecting.
+- **Notifications** lets you show or hide **New users in chat**, **Raids**, **Subscriptions**, **Channel Points rewards**, **Power-ups**, and **New followers**. **Subscriptions** includes gifted subscriptions and resubs.
+- Switches update the current chat immediately. Turn a notification back on to see unexpired cards from this session in their original order. Follows keep arriving while hidden if you have granted access. Turning off **New users in chat** pauses participant checks.
+- Hiding notifications keeps viewer messages, emotes and Power-up effects visible.
+- Settings now use compact switches. Click or drag the switch to change a setting.
+- The overlay and updater are built with Flutter 3.50.4 and use Skia on Windows.
+
+## Downloads
+
+- **Release.zip** — complete Windows application, including the updater. Extract the entire archive.
+- **update.zip** — overlay-only package for in-app updates.
+- **SHA256SUMS.txt** — SHA-256 checksums for both archives.
+
 # Twitch Chat Overlay 1.7.2
 
 ## Changes
