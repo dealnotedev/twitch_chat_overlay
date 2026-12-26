@@ -4,7 +4,6 @@
 #include <flutter_windows.h>
 
 #include "resource.h"
-#include "overlay_display.h"
 
 namespace {
 
@@ -123,14 +122,14 @@ bool Win32Window::Create(const std::wstring& title,
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
 
-  const RECT desktop = GetOverlayDesktopBounds();
+  const UINT dpi = FlutterDesktopGetDpiForHWND(nullptr);
 
   HWND window = CreateWindowEx(
       WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE |
           WS_EX_TOOLWINDOW,
-      window_class, title.c_str(), WS_POPUP, desktop.left, desktop.top,
-      desktop.right - desktop.left, desktop.bottom - desktop.top, nullptr,
-      nullptr, GetModuleHandle(nullptr), this);
+      window_class, title.c_str(), WS_POPUP, origin.x, origin.y,
+      MulDiv(size.width, dpi, 96), MulDiv(size.height, dpi, 96),
+      nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
@@ -144,10 +143,6 @@ bool Win32Window::Create(const std::wstring& title,
   UpdateTheme(window);
 
   return OnCreate();
-}
-
-bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNOACTIVATE);
 }
 
 // static
@@ -184,17 +179,6 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
-    case WM_DISPLAYCHANGE:
-    case WM_DPICHANGED: {
-      // This host always spans the desktop. The suggested DPI rectangle is for
-      // a normal movable window and can place the overlay on another monitor.
-      const RECT desktop = GetOverlayDesktopBounds();
-      SetWindowPos(hwnd, nullptr, desktop.left, desktop.top,
-                   desktop.right - desktop.left, desktop.bottom - desktop.top,
-                   SWP_NOZORDER | SWP_NOACTIVATE);
-
-      return 0;
-    }
     case WM_SIZE: {
       RECT rect = GetClientArea();
       if (child_content_ != nullptr) {

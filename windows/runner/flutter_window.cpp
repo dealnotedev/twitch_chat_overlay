@@ -38,6 +38,29 @@ bool DecodeTrayLabels(const flutter::EncodableValue* args, TrayLabels& labels) {
          read("update", labels.update) && read("exit", labels.exit);
 }
 
+std::optional<RECT> DecodeChatBounds(const flutter::EncodableValue* args) {
+  if (!args || std::holds_alternative<std::monostate>(*args)) {
+    return GetOverlayDesktopBounds();
+  }
+  const auto* map = std::get_if<flutter::EncodableMap>(args);
+  if (!map) {
+    return std::nullopt;
+  }
+  const auto read = [map](const char* key) -> const int32_t* {
+    const auto it = map->find(flutter::EncodableValue(key));
+    return it == map->end() ? nullptr : std::get_if<int32_t>(&it->second);
+  };
+  const auto* left = read("left");
+  const auto* top = read("top");
+  const auto* width = read("width");
+  const auto* height = read("height");
+  if (!left || !top || !width || !height || *width <= 0 || *height <= 0 ||
+      *left > std::numeric_limits<LONG>::max() - *width ||
+      *top > std::numeric_limits<LONG>::max() - *height) {
+    return std::nullopt;
+  }
+  return RECT{*left, *top, *left + *width, *top + *height};
+}
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -66,16 +89,20 @@ bool FlutterWindow::OnCreate() {
   RegisterTrayChannel();
   overlay_policy_.Attach(GetHandle());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
-  });
-
-  // Flutter can complete the first frame before the "show window" callback is
-  // registered. The following call ensures a frame is pending to ensure the
-  // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
-
   return true;
+}
+
+void FlutterWindow::ShowAfterInitialPlacement() {
+  if (!awaiting_placement_) {
+    return;
+  }
+  awaiting_placement_ = false;
+  // The first Flutter frame may still be the hidden bootstrap size. Only
+  // reveal a frame rendered after the saved placement has been applied.
+  flutter_controller_->engine()->SetNextFrameCallback(
+      [this]() { overlay_policy_.OnFirstFrame(); });
+  flutter_controller_->ForceRedraw();
 }
 
 void FlutterWindow::RegisterTrayChannel() {
@@ -135,9 +162,29 @@ void FlutterWindow::RegisterOverlayChannel() {
               flutter::EncodableValue(overlay_policy_.interactive());
           state[flutter::EncodableValue("excludedFromCapture")] =
               flutter::EncodableValue(overlay_policy_.excluded_from_capture());
-          state[flutter::EncodableValue("display")] = flutter::EncodableValue(
-              ReadOverlayDisplay(flutter_controller_->view()->GetNativeWindow()));
+          state[flutter::EncodableValue("display")] =
+              flutter::EncodableValue(ReadOverlayDisplay());
           result->Success(flutter::EncodableValue(state));
+          return;
+        }
+
+        if (method == "setChatBounds") {
+          const auto bounds = DecodeChatBounds(call.arguments());
+          if (!bounds) {
+            result->Error("INVALID_ARGS", "Invalid physical chat bounds");
+            return;
+          }
+          const RECT before = GetClientArea();
+          const bool applied = overlay_policy_.SetChatBounds(*bounds);
+          ShowAfterInitialPlacement();
+          if (!applied) {
+            result->Error("PLACEMENT_FAILED",
+                          "Windows could not position the overlay");
+          } else {
+            const RECT after = GetClientArea();
+            result->Success(flutter::EncodableValue(
+                after.right < before.right || after.bottom < before.bottom));
+          }
           return;
         }
 
@@ -227,9 +274,8 @@ void FlutterWindow::NotifyInteractionChanged() {
 void FlutterWindow::NotifyDisplayChanged() {
   if (overlay_channel_ && flutter_controller_) {
     overlay_channel_->InvokeMethod(
-        "displayChanged", std::make_unique<flutter::EncodableValue>(
-                              ReadOverlayDisplay(
-                                  flutter_controller_->view()->GetNativeWindow())));
+        "displayChanged",
+        std::make_unique<flutter::EncodableValue>(ReadOverlayDisplay()));
   }
 }
 
@@ -253,13 +299,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   if (message == kNotifyDisplayChanged) {
+    overlay_policy_.RefreshDesktopBounds();
+    if (wparam == WM_DPICHANGED && flutter_controller_) {
+      // PerMonitorV2 updates the child's DPI before the parent. Flutter sends
+      // that DPI to Dart on WM_SIZE, which Windows can skip for a scale-only
+      // change when the physical dimensions are unchanged.
+      const HWND child = flutter_controller_->view()->GetNativeWindow();
+      RECT client{};
+      if (GetClientRect(child, &client) && !IsRectEmpty(&client)) {
+        SendMessageW(child, WM_SIZE, SIZE_RESTORED,
+                     MAKELPARAM(client.right, client.bottom));
+      }
+    }
     NotifyDisplayChanged();
     return 0;
   }
 
   if (message == WM_DISPLAYCHANGE || message == WM_DPICHANGED) {
     // Publish after the child has processed its new size and DPI as well.
-    PostMessageW(hwnd, kNotifyDisplayChanged, 0, 0);
+    PostMessageW(hwnd, kNotifyDisplayChanged, message, 0);
   }
   static const UINT update_close_message =
       RegisterWindowMessageW(L"TwitchChatOverlay.PrepareForUpdate");
@@ -289,6 +347,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DISPLAYCHANGE:
+    case WM_DPICHANGED:
+      // The suggested DPI rectangle would override the saved chat placement.
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

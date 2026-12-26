@@ -38,6 +38,9 @@ void main() {
       anchored.resolve(display.logicalSize, display: display),
       legacy.resolve(display.logicalSize),
     );
+    const expected = Rect.fromLTWH(768, 108, 768, 648);
+    expect(legacy.resolvePhysical(display), expected);
+    expect(anchored.resolvePhysical(display), expected);
   });
 
   for (final secondary in [
@@ -73,6 +76,53 @@ void main() {
       logical.height * display.scale,
     );
     expect(physical, rectMoreOrLessEquals(before));
+  });
+
+  test('physical edges round independently and follow the saved monitor', () {
+    const layout = OverlayLayout(
+      monitorId: 'secondary',
+      left: .69,
+      top: .08,
+      width: .28,
+      height: .72,
+    );
+    // The width is 537.6 px, but the snapped edges are 537 px apart.
+    const secondary = Rect.fromLTRB(-595, -994, -58, -216);
+    for (final scale in [1.0, 1.25, 1.5]) {
+      final dual = _dual(const Offset(-1920, -1080), scale: scale);
+      expect(layout.resolvePhysical(dual), secondary);
+      expect(
+        layout.resolvePhysical(_single),
+        const Rect.fromLTRB(1325, 86, 1862, 864),
+      );
+      expect(layout.resolvePhysical(dual), secondary);
+    }
+  });
+
+  test('physical bounds apply the logical minimum inside the desktop', () {
+    const layout = OverlayLayout(
+      monitorId: 'primary',
+      left: .99,
+      top: .99,
+      width: .01,
+      height: .01,
+    );
+    final display = _dual(const Offset(-1920, 0), scale: 1.5);
+    expect(
+      layout.resolvePhysical(display),
+      const Rect.fromLTWH(1440, 750, 480, 330),
+    );
+    const tiny = OverlayMonitor(
+      id: 'primary',
+      bounds: Rect.fromLTWH(-1, 0, 1, 1),
+      primary: true,
+    );
+    final limited = OverlayDisplay(
+      bounds: tiny.bounds,
+      scale: 2,
+      monitors: const [tiny],
+    );
+    expect(layout.resolvePhysical(limited), tiny.bounds);
   });
 
   test(

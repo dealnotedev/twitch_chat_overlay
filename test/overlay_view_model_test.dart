@@ -7,11 +7,96 @@ import 'package:twitch_chat_overlay/emotes/emote_options.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_layout_store.dart';
 import 'package:twitch_chat_overlay/overlay/overlay_view_model.dart';
+import 'package:twitch_chat_overlay/platform/overlay_display.dart';
 import 'package:twitch_chat_overlay/platform/overlay_host.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_auth.dart';
 import 'package:twitch_chat_overlay/twitch/twitch_chat_session.dart';
 
 void main() {
+  test('locked placement follows the saved monitor across disconnects without writes', () {
+    const primary = OverlayMonitor(
+      id: 'primary',
+      bounds: Rect.fromLTWH(0, 0, 1920, 1080),
+      primary: true,
+    );
+    const secondary = OverlayMonitor(
+      id: 'secondary',
+      bounds: Rect.fromLTWH(-2560, 0, 2560, 1440),
+    );
+    const dual = OverlayDisplay(
+      bounds: Rect.fromLTWH(-2560, 0, 4480, 1440),
+      scale: 1.5,
+      monitors: [secondary, primary],
+    );
+    const single = OverlayDisplay(
+      bounds: Rect.fromLTWH(0, 0, 1920, 1080),
+      scale: 1,
+      monitors: [primary],
+    );
+    final host = _Host();
+    addTearDown(host.value.dispose);
+    host.value.set(host.state.copyWith(display: dual));
+    final store = _Store();
+    final model = OverlayViewModel(
+      initialLayout: const OverlayLayout(
+        monitorId: 'secondary',
+        left: .25,
+        top: .125,
+        width: .5,
+        height: .5,
+      ),
+      layoutStore: store,
+      host: host,
+      auth: _Auth(),
+      chat: _Chat(),
+    );
+    addTearDown(model.dispose);
+    host.value.set(host.state.copyWith(display: single));
+    host.value.set(host.state.copyWith(interactive: true));
+    host.value.set(host.state.copyWith(interactive: false));
+    host.value.set(host.state.copyWith(display: dual));
+    const original = Rect.fromLTWH(-1920, 180, 1280, 720);
+    const fallback = Rect.fromLTWH(480, 135, 960, 540);
+    expect(host.bounds, [original, fallback, fallback, original]);
+    expect(model.frame.current.layout.monitorId, 'secondary');
+    expect(store.saved, isNull);
+  });
+
+  test(
+    'locking mid-gesture saves the latest position and ignores late deltas',
+    () {
+      const desktop = Size(1920, 1080);
+      const display = OverlayDisplay(
+        bounds: Rect.fromLTWH(0, 0, 1920, 1080),
+        scale: 1,
+        monitors: [
+          OverlayMonitor(
+            id: 'main',
+            primary: true,
+            bounds: Rect.fromLTWH(0, 0, 1920, 1080),
+          ),
+        ],
+      );
+      final host = _Host();
+      addTearDown(host.value.dispose);
+      host.value.set(host.state.copyWith(interactive: true, display: display));
+      final store = _Store();
+      final model = _model(host, store);
+      addTearDown(model.dispose);
+      model.move(const Offset(-100, 50), desktop);
+      model.resize(ResizeHandle.right, const Offset(25, 0), desktop);
+      expect(host.bounds, isEmpty);
+      final moved = model.frame.current.layout;
+      host.value.set(host.state.copyWith(interactive: false));
+      expect(host.bounds, [const Rect.fromLTRB(1225, 136, 1787, 914)]);
+      expect(store.saved, same(moved));
+      model.move(const Offset(-50, 0), desktop);
+      model.resize(ResizeHandle.right, const Offset(10, 0), desktop);
+      expect(model.frame.current.layout, same(moved));
+      expect(host.bounds, hasLength(1));
+    },
+  );
+
   test(
     'capture success publishes the updated layout with a completed process',
     () async {
@@ -115,6 +200,9 @@ class _Host extends Fake implements OverlayHost {
   _Host({this.failInitialize = false});
   final bool failInitialize;
   final pending = Completer<void>();
+  final bounds = <Rect?>[];
+  @override
+  Future<void> setChatBounds(Rect? value) async => bounds.add(value);
   final value = ObservableValue<OverlayHostState>(
     current: const OverlayHostState.initial(),
   );

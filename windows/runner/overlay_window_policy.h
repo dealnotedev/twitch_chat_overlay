@@ -15,6 +15,7 @@ class OverlayWindowPolicy {
   OverlayWindowPolicy& operator=(const OverlayWindowPolicy&) = delete;
 
   void Attach(HWND window);
+  void OnFirstFrame();
   void Detach();
 
   void SetTopmostEnabled(bool enabled);
@@ -29,6 +30,8 @@ class OverlayWindowPolicy {
 
   void SetInteractive(bool interactive);
   bool interactive() const { return interactive_; }
+  bool SetChatBounds(const RECT& bounds);
+  void RefreshDesktopBounds();
 
   // Returns true when the message was consumed. interaction_changed is set
   // only when the global hotkey changed the mode.
@@ -45,12 +48,16 @@ class OverlayWindowPolicy {
 
   void StartTopmostTimer();
   void StopTopmostTimer();
+  bool ApplyBounds(const RECT& bounds);
 
   HWND window_ = nullptr;
+  RECT bounds_{};
   bool topmost_enabled_ = true;
   bool interactive_ = false;
   bool excluded_from_capture_ = false;
   bool hotkey_registered_ = false;
+  bool ready_ = false;
+  bool visible_ = true;
 };
 
 #endif  // RUNNER_OVERLAY_WINDOW_POLICY_H_

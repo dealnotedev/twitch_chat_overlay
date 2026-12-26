@@ -1,5 +1,7 @@
 #include "overlay_display.h"
 
+#include <flutter_windows.h>
+
 #include "utils.h"
 
 namespace {
@@ -55,9 +57,13 @@ RECT GetOverlayDesktopBounds() {
           top + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
 }
 
-flutter::EncodableMap ReadOverlayDisplay(HWND content) {
-  auto display = EncodeBounds(GetOverlayDesktopBounds());
-  const UINT dpi = GetDpiForWindow(content);
+flutter::EncodableMap ReadOverlayDisplay() {
+  const RECT desktop = GetOverlayDesktopBounds();
+  auto display = EncodeBounds(desktop);
+  // Match the full editor's monitor even while the chat is on a different
+  // monitor. Reading the compact HWND's DPI would change layout on each toggle.
+  const UINT dpi = FlutterDesktopGetDpiForMonitor(
+      MonitorFromRect(&desktop, MONITOR_DEFAULTTOPRIMARY));
   display[flutter::EncodableValue("scale")] =
       flutter::EncodableValue(dpi == 0 ? 1.0 : dpi / 96.0);
   flutter::EncodableList monitors;

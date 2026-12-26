@@ -103,10 +103,21 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final viewport = constraints.biggest;
-            final rect = state.layout.resolve(
-              viewport,
-              display: state.host.display,
+            final display = state.host.display;
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            final clientPixels = Size(
+              (viewport.width * dpr).roundToDouble(),
+              (viewport.height * dpr).roundToDouble(),
             );
+            // Mode and native resize notifications can arrive in either order.
+            // Keep drawing at the desktop position until the host fits the chat.
+            final compact =
+                !state.host.interactive &&
+                display != null &&
+                clientPixels == state.layout.resolvePhysical(display).size;
+            final rect = compact
+                ? Offset.zero & viewport
+                : state.layout.resolve(viewport, display: display);
             return Stack(
               children: [
                 Positioned.fromRect(
@@ -114,6 +125,10 @@ class _OverlaySurfaceState extends State<OverlaySurface> {
                   child: BackgroundOpacity(
                     opacity: state.layout.backgroundOpacity,
                     child: _VirtualChatWindow(
+                      compact: compact,
+                      contentSize: compact
+                          ? clientPixels / display.scale
+                          : rect.size,
                       editing: state.host.interactive,
                       onCycleLocale: widget.onCycleLocale,
                       signedIn: _viewModel.signedIn,
@@ -243,6 +258,8 @@ class _EditModeBanner extends StatelessWidget {
 
 class _VirtualChatWindow extends StatelessWidget {
   const _VirtualChatWindow({
+    required this.compact,
+    required this.contentSize,
     required this.editing,
     required this.signedIn,
     required this.contentOpacity,
@@ -259,6 +276,8 @@ class _VirtualChatWindow extends StatelessWidget {
     required this.child,
   });
 
+  final bool compact;
+  final Size contentSize;
   final bool editing;
   final Observable<bool> signedIn;
   final double contentOpacity;
@@ -275,7 +294,14 @@ class _VirtualChatWindow extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(
+  Widget build(BuildContext context) => FittedBox(
+    // On a different-DPI monitor, preserve the desktop layout and text scale.
+    // Keep the same subtree so the draft and message state survive a resize.
+    fit: BoxFit.fill,
+    child: SizedBox.fromSize(size: contentSize, child: _buildChat(context)),
+  );
+
+  Widget _buildChat(BuildContext context) => Stack(
     clipBehavior: Clip.none,
     children: [
       Positioned.fill(
@@ -301,13 +327,14 @@ class _VirtualChatWindow extends StatelessWidget {
                     width: editing ? 2 : 1,
                   ),
                   boxShadow: [
-                    BoxShadow(
-                      blurRadius: 18,
-                      color: BackgroundOpacity.colorOf(
-                        context,
-                        const Color(0x66000000),
+                    if (!compact)
+                      BoxShadow(
+                        blurRadius: 18,
+                        color: BackgroundOpacity.colorOf(
+                          context,
+                          const Color(0x66000000),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

@@ -12,12 +12,22 @@ void OverlayWindowPolicy::Attach(HWND window) {
 
   Detach();
   window_ = window;
+  GetWindowRect(window_, &bounds_);
+  SetInteractive(false);
+  SetTopmostEnabled(true);
+}
+
+void OverlayWindowPolicy::OnFirstFrame() {
+  // Do not let the shortcut reveal the temporary startup bounds or bypass
+  // the saved capture exclusion before Dart has restored both.
+  ready_ = true;
   hotkey_registered_ =
       RegisterHotKey(window_, kInteractionHotkeyId,
                      MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 'O') != FALSE;
-
-  SetInteractive(false);
-  SetTopmostEnabled(true);
+  SetVisible(visible_);
+  if (interactive_ && visible_) {
+    SetForegroundWindow(window_);
+  }
 }
 
 void OverlayWindowPolicy::Detach() {
@@ -31,6 +41,8 @@ void OverlayWindowPolicy::Detach() {
     hotkey_registered_ = false;
   }
   window_ = nullptr;
+  ready_ = false;
+  visible_ = true;
   excluded_from_capture_ = false;
 }
 
@@ -71,7 +83,8 @@ void OverlayWindowPolicy::ForceToTop() {
 }
 
 void OverlayWindowPolicy::SetVisible(bool visible) {
-  if (window_ == nullptr) {
+  visible_ = visible;
+  if (window_ == nullptr || !ready_) {
     return;
   }
 
@@ -95,14 +108,64 @@ void OverlayWindowPolicy::SetInteractive(bool interactive) {
   }
 
   SetWindowLongPtr(window_, GWL_EXSTYLE, extended_style);
+  // On lock, keep the existing bounds only until Dart supplies the current
+  // placement. In particular, do not jump to a stale pre-drag rectangle.
+  if (interactive) {
+    bounds_ = GetOverlayDesktopBounds();
+  }
   SetWindowPos(window_, topmost_enabled_ ? HWND_TOPMOST : HWND_NOTOPMOST,
-               0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+               bounds_.left, bounds_.top, bounds_.right - bounds_.left,
+               bounds_.bottom - bounds_.top, SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
   if (interactive) {
     SetVisible(true);
-    SetForegroundWindow(window_);
+    if (ready_) {
+      SetForegroundWindow(window_);
+    }
   }
+}
+
+bool OverlayWindowPolicy::ApplyBounds(const RECT& bounds) {
+  RECT current{};
+  if (!GetWindowRect(window_, &current)) {
+    return false;
+  }
+  // WM_WINDOWPOSCHANGING runs synchronously inside SetWindowPos.
+  bounds_ = bounds;
+  if (EqualRect(&current, &bounds_)) {
+    return true;
+  }
+  if (!SetWindowPos(window_, nullptr, bounds.left, bounds.top,
+                    bounds.right - bounds.left, bounds.bottom - bounds.top,
+                    SWP_NOACTIVATE | SWP_NOZORDER)) {
+    bounds_ = current;
+    return false;
+  }
+  return true;
+}
+
+bool OverlayWindowPolicy::SetChatBounds(const RECT& bounds) {
+  // Ignore a late response to a lock if the hotkey already reopened the editor.
+  if (interactive_) {
+    return true;
+  }
+  const RECT desktop = GetOverlayDesktopBounds();
+  // A display change can invalidate a request while it is in transit. Keep
+  // the chat visible until Dart resolves the placement on the new desktop.
+  if (bounds.left >= desktop.left && bounds.top >= desktop.top &&
+      bounds.right <= desktop.right && bounds.bottom <= desktop.bottom &&
+      !IsRectEmpty(&bounds) && ApplyBounds(bounds)) {
+    return true;
+  }
+  return ApplyBounds(desktop);
+}
+
+void OverlayWindowPolicy::RefreshDesktopBounds() {
+  if (interactive_) {
+    ApplyBounds(GetOverlayDesktopBounds());
+  }
+  // While locked, displayChanged makes Dart restore the monitor-relative
+  // placement. A DPI change during SetWindowPos must not trigger a nested resize.
 }
 
 bool OverlayWindowPolicy::HandleMessage(UINT message,
@@ -122,14 +185,13 @@ bool OverlayWindowPolicy::HandleMessage(UINT message,
 
   if (message == WM_WINDOWPOSCHANGING) {
     auto* position = reinterpret_cast<WINDOWPOS*>(lparam);
-    const RECT desktop = GetOverlayDesktopBounds();
     if ((position->flags & SWP_NOMOVE) == 0) {
-      position->x = desktop.left;
-      position->y = desktop.top;
+      position->x = bounds_.left;
+      position->y = bounds_.top;
     }
     if ((position->flags & SWP_NOSIZE) == 0) {
-      position->cx = desktop.right - desktop.left;
-      position->cy = desktop.bottom - desktop.top;
+      position->cx = bounds_.right - bounds_.left;
+      position->cy = bounds_.bottom - bounds_.top;
     }
     if (topmost_enabled_) {
       position->hwndInsertAfter = HWND_TOPMOST;
@@ -140,8 +202,10 @@ bool OverlayWindowPolicy::HandleMessage(UINT message,
     return true;
   }
 
-  if (message == WM_HOTKEY && wparam == kInteractionHotkeyId) {
-    SetVisible(true);
+  if (message == WM_HOTKEY && ready_ && wparam == kInteractionHotkeyId) {
+    if (interactive_) {
+      SetVisible(true);
+    }
     SetInteractive(!interactive_);
     *interaction_changed = true;
     *result = 0;

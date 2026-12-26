@@ -5,6 +5,6 @@
 #include <flutter/encodable_value.h>
 
 RECT GetOverlayDesktopBounds();
-flutter::EncodableMap ReadOverlayDisplay(HWND content);
+flutter::EncodableMap ReadOverlayDisplay();
 
 #endif  // RUNNER_OVERLAY_DISPLAY_H_

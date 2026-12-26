@@ -61,7 +61,9 @@ final class OverlayViewModel extends BaseViewModel {
     observe(_host.states, (hostState) {
       final needsAnchor =
           _frame.current.layout.monitorId == null && hostState.display != null;
-      if (!hostState.interactive && _frame.current.settingsOpen) {
+      // The hotkey can remove a drag handle before its onPanEnd is delivered.
+      if (!hostState.interactive &&
+          (_layoutDirty || _frame.current.settingsOpen)) {
         unawaited(saveLayout());
       }
       _frame.set(
@@ -73,10 +75,12 @@ final class OverlayViewModel extends BaseViewModel {
           settingsOpen: hostState.interactive && _frame.current.settingsOpen,
         ),
       );
+      _placeLockedChat();
       if (needsAnchor) {
         unawaited(saveLayout());
       }
     });
+    _placeLockedChat();
     observe(_auth.states, _onAuthState);
     unawaited(_initializeHost());
     unawaited(_auth.initialize());
@@ -109,6 +113,16 @@ final class OverlayViewModel extends BaseViewModel {
   final OverlayHost _host;
   final TwitchAuth _auth;
   final TwitchChatSession _chat;
+  bool _layoutDirty = false;
+
+  void _placeLockedChat() {
+    final current = _frame.current;
+    final display = current.host.display;
+    if (current.host.interactive || display == null) return;
+    // Resolve against the full desktop, even when the current view is tiny.
+    // On lock this also includes drag updates not yet persisted to disk.
+    unawaited(_host.setChatBounds(current.layout.resolvePhysical(display)));
+  }
 
   Future<void> _initializeHost() async {
     try {
@@ -157,6 +171,7 @@ final class OverlayViewModel extends BaseViewModel {
 
   void updateLayout(OverlayLayout layout) {
     if (isDisposed) return;
+    _layoutDirty = true;
     _frame.set(_frame.current.copyWith(layout: layout));
     if (!isDisposed) _chat.setEmoteOptions(layout.emoteOptions);
     if (!isDisposed) {
@@ -164,24 +179,31 @@ final class OverlayViewModel extends BaseViewModel {
     }
   }
 
-  void move(Offset delta, Size viewport) => updateLayout(
-    _frame.current.layout.moveBy(
-      delta,
-      viewport,
-      display: _frame.current.host.display,
-    ),
-  );
+  void move(Offset delta, Size viewport) {
+    final frame = _frame.current;
+    if (!frame.host.interactive) return;
+    updateLayout(
+      frame.layout.moveBy(delta, viewport, display: frame.host.display),
+    );
+  }
 
-  void resize(ResizeHandle handle, Offset delta, Size viewport) => updateLayout(
-    _frame.current.layout.resizeBy(
-      handle,
-      delta,
-      viewport,
-      display: _frame.current.host.display,
-    ),
-  );
+  void resize(ResizeHandle handle, Offset delta, Size viewport) {
+    final frame = _frame.current;
+    if (!frame.host.interactive) return;
+    updateLayout(
+      frame.layout.resizeBy(
+        handle,
+        delta,
+        viewport,
+        display: frame.host.display,
+      ),
+    );
+  }
 
-  Future<void> saveLayout() => _layoutStore.save(_frame.current.layout);
+  Future<void> saveLayout() {
+    _layoutDirty = false;
+    return _layoutStore.save(_frame.current.layout);
+  }
 
   Future<void> changeCaptureExclusion(bool excluded) async {
     if (isDisposed || _frame.current.captureExclusionProcess.isActive) return;

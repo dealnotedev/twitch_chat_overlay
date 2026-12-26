@@ -29,6 +29,7 @@ class FlutterWindow : public Win32Window {
  private:
   void RegisterOverlayChannel();
   void RegisterTrayChannel();
+  void ShowAfterInitialPlacement();
   void NotifyInteractionChanged();
   void NotifyDisplayChanged();
 
@@ -43,6 +44,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> tray_channel_;
   OverlayTray tray_;
   OverlayWindowPolicy overlay_policy_;
+  bool awaiting_placement_ = true;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:observable_state/observable_state.dart';
 import 'package:twitch_chat_overlay/platform/overlay_display.dart';
@@ -46,6 +48,10 @@ abstract interface class OverlayHost {
   Future<void> initialize({bool excludedFromCapture = false});
   Future<void> setVisible(bool visible);
   Future<void> setInteractive(bool interactive);
+
+  /// Absolute physical screen pixels, or the desktop if no display is available.
+  Future<void> setChatBounds(Rect? bounds);
+
   Future<void> setTopmost(bool topmost);
   Future<void> setExcludedFromCapture(bool excluded);
   Future<void> openUpdater(String locale);
@@ -64,6 +70,7 @@ final class MethodChannelOverlayHost implements OverlayHost {
 
   OverlayHostState get _state => _observable.current;
   Future<void>? _initialization;
+  int _interactionRevision = 0;
 
   @override
   OverlayHostState get state => _state;
@@ -102,8 +109,55 @@ final class MethodChannelOverlayHost implements OverlayHost {
 
   @override
   Future<void> setInteractive(bool interactive) async {
+    final revision = ++_interactionRevision;
     await _channel.invokeMethod<void>('setInteractive', interactive);
+    // A hotkey may have been handled on either side of our native resize.
+    // Only in that case, reconcile with the mode that actually won on Win32.
+    if (revision != _interactionRevision) {
+      final latest = _interactionRevision;
+      final state = await _channel.invokeMapMethod<String, Object?>('getState');
+      if (latest != _interactionRevision) return;
+      interactive = state?['interactive'] as bool? ?? _state.interactive;
+    }
     _emit(_state.copyWith(interactive: interactive));
+  }
+
+  @override
+  Future<void> setChatBounds(Rect? bounds) async {
+    try {
+      final shrank = await _channel.invokeMethod<bool>(
+        'setChatBounds',
+        bounds == null
+            ? null
+            : <String, int>{
+                'left': bounds.left.toInt(),
+                'top': bounds.top.toInt(),
+                'width': bounds.width.toInt(),
+                'height': bounds.height.toInt(),
+              },
+      );
+      if (shrank == true) unawaited(_finishResize(_interactionRevision));
+    } on PlatformException catch (error) {
+      if (error.code != 'PLACEMENT_FAILED') rethrow;
+      // Win32 already tried the desktop fallback. Keep the current window
+      // usable and retry on the next lock or display change.
+      debugPrint('Could not position the chat window: $error');
+    }
+  }
+
+  // With a static chat the Windows renderer can retain desktop-sized buffers
+  // until several more frames have been presented. Allow a short, bounded
+  // sequence of compact frames without scheduling a continuous animation.
+  Future<void> _finishResize(int revision) async {
+    final scheduler = SchedulerBinding.instance;
+    for (var i = 0; i < 12; i++) {
+      if (_state.interactive ||
+          revision != _interactionRevision ||
+          !scheduler.framesEnabled) {
+        return;
+      }
+      await scheduler.endOfFrame;
+    }
   }
 
   @override
@@ -131,6 +185,7 @@ final class MethodChannelOverlayHost implements OverlayHost {
     if (call.method == 'closeRequested') {
       _closeRequests.add(null);
     } else if (call.method == 'interactionChanged') {
+      _interactionRevision++;
       _emit(_state.copyWith(interactive: call.arguments as bool));
     } else if (call.method == 'displayChanged') {
       final display = OverlayDisplay.fromNative(call.arguments);

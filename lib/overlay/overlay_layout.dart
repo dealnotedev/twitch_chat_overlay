@@ -302,6 +302,26 @@ final class OverlayLayout {
     );
   }
 
+  /// Window bounds in absolute Win32 pixels, independent of the current client size.
+  Rect resolvePhysical(OverlayDisplay display) {
+    final rect = resolve(display.logicalSize, display: display);
+    final desktop = display.bounds;
+    double x(double value) =>
+        (desktop.left + value * display.scale).roundToDouble();
+    double y(double value) =>
+        (desktop.top + value * display.scale).roundToDouble();
+
+    // Snap both edges independently so rounding the origin cannot shift the far edge.
+    final left = clampDouble(x(rect.left), desktop.left, desktop.right - 1);
+    final top = clampDouble(y(rect.top), desktop.top, desktop.bottom - 1);
+    return Rect.fromLTRB(
+      left,
+      top,
+      clampDouble(x(rect.right), left + 1, desktop.right),
+      clampDouble(y(rect.bottom), top + 1, desktop.bottom),
+    );
+  }
+
   // Adopt the current placement once for settings saved before monitor anchoring.
   OverlayLayout anchorToDisplay(OverlayDisplay display) => monitorId != null
       ? this

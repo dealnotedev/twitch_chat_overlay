@@ -47,18 +47,21 @@ void main() {
     FakeTray();
   });
 
-  testWidgets('connecting a monitor keeps the locked chat on the primary', (
+  testWidgets('a locked chat keeps its screen bounds when monitors change', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    await tester.binding.setSurfaceSize(const Size(640, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     const channel = MethodChannel('overlay/window');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      channel,
-      (call) async => call.method == 'getState'
+    final placements = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'setChatBounds') placements.add(call.arguments);
+      return call.method == 'getState'
           ? {'topmost': true, 'interactive': false, 'display': _display()}
-          : null,
-    );
+          : null;
+    });
     addTearDown(
       () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
@@ -71,7 +74,12 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: OverlaySurface(
-          initialLayout: const OverlayLayout.defaults(),
+          initialLayout: const OverlayLayout(
+            left: .5,
+            top: .25,
+            width: .25,
+            height: .5,
+          ),
           layoutStore: _Store(),
           overlayHost: MethodChannelOverlayHost(),
           twitchAuth: _Auth(),
@@ -80,8 +88,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    const bounds = {'left': 960, 'top': 270, 'width': 480, 'height': 540};
+    expect(placements, [bounds]);
+    await tester.binding.setSurfaceSize(const Size(480, 540));
+    await tester.pumpAndSettle();
     final before = tester.getRect(find.byType(ChatPanel));
-    await tester.binding.setSurfaceSize(const Size(3840, 1080));
+    expect(before.left, 1);
+    expect(before.right, 479);
     tester.binding.channelBuffers.push(
       channel.name,
       const StandardMethodCodec().encodeMethodCall(
@@ -95,7 +108,7 @@ void main() {
       rectMoreOrLessEquals(before),
     );
 
-    // A screen to the left changes the host origin, not the primary's origin.
+    // The virtual desktop moves left, but the compact window stays put.
     tester.binding.channelBuffers.push(
       channel.name,
       const StandardMethodCodec().encodeMethodCall(
@@ -106,9 +119,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getRect(find.byType(ChatPanel)),
-      rectMoreOrLessEquals(before.shift(const Offset(1920, 0))),
+      rectMoreOrLessEquals(before),
     );
-    await tester.binding.setSurfaceSize(const Size(1920, 1080));
     tester.binding.channelBuffers.push(
       channel.name,
       const StandardMethodCodec().encodeMethodCall(
@@ -121,6 +133,7 @@ void main() {
       tester.getRect(find.byType(ChatPanel)),
       rectMoreOrLessEquals(before),
     );
+    expect(placements, everyElement(bounds));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

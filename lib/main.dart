@@ -40,6 +40,10 @@ Future<void> main() async {
   } on PlatformException {
     // OverlaySurface handles this same initialization failure in the settings UI.
   }
+  if (overlayHost.state.display == null) {
+    // Preserve the full desktop fallback if monitor enumeration failed at startup.
+    await overlayHost.setChatBounds(null);
+  }
   final twitchAuth = TwitchAuthClient(SharedPreferencesTwitchTokenStore());
   final twitchHelix = TwitchHelixClient(twitchAuth);
   final twitchChat = EventSubTwitchChatSession(

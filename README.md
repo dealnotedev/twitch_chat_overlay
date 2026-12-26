@@ -84,7 +84,10 @@ normal use; Debug builds also retain the development runtime and tooling.
 
 ## Implemented
 
-- Transparent fullscreen Win32 host spanning the virtual desktop.
+- A single transparent Win32 window fits the saved chat frame in click-through
+  mode. The Flutter rendering surface shrinks with it, even when the desktop
+  spans multiple monitors. Unlocking expands the window across the virtual
+  desktop so you can move and resize the chat or open settings as before.
 - Optional **Screen capture → Hide overlay from capture** setting. It is off
   by default, applies immediately and saves automatically. The saved setting is
   restored before the host's first visible frame. Enabling it uses
@@ -442,8 +445,8 @@ use `http://localhost` as the redirect URL in the Developer Console.
 
 ## Structure
 
-- `windows/runner/overlay_window_policy.*` — topmost policy, one-second timer,
-  click-through, and global shortcut.
+- `windows/runner/overlay_window_policy.*` — native window bounds, topmost policy,
+  one-second timer, click-through, and global shortcut.
 - `lib/overlay/` — virtual window and persisted layout.
 - `lib/platform/overlay_tray.dart` — localized tray labels, actions and exit.
 - `windows/runner/overlay_tray.*` — Win32 notification icon and popup menu.
